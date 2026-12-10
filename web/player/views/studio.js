@@ -478,6 +478,9 @@ export function mountStudio(root, s, _ctx) {
   shell.body.append(outline, column);
   root.replaceChildren(shell.el);
   s.attach(stageSlot);
+  // Editing: end-of-chapter checkpoints would keep stopping the preview.
+  s.setCheckpointsAllowed(false);
+  cleanup.push(() => s.setCheckpointsAllowed(true));
 
   function renderAll() {
     const m = s.manifest || {};

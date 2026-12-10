@@ -124,7 +124,7 @@ re-renders one clip. Pronunciations go in `lexicon.json`
 
 ```
 <slug>/
-  explainer.json      chapters, cues (caption text, optional TTS text, visual notes), quiz, sources
+  explainer.json      chapters, cues (caption text, optional TTS text, visual notes), checkpoints, quiz, sources
   scene/index.js      composes the chapters
   scene/shared.js     layout, recurring objects, colours shared by all chapters
   scene/ch-<id>.js    one canvas module per chapter

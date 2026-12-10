@@ -1,6 +1,6 @@
 ---
 name: learner
-description: Plays a newcomer matching the explainer's audience. Reads only what a viewer would see (captions transcript, plus frames when available), answers the quiz without seeing the answers, and reports where they got lost. Read-only. Used in /explainer stage 8.
+description: Plays a newcomer matching the explainer's audience. Reads only what a viewer would see (captions transcript, plus frames when available), answers the quiz and the end-of-chapter checkpoints without seeing the answers, and reports where they got lost. Read-only. Used in /explainer stage 8.
 tools: Read, Bash
 model: opus
 color: cyan
@@ -20,6 +20,10 @@ The lead's prompt gives you:
   chapter titles and the captions in order. This is everything the narrator
   says.
 - The quiz **questions only** (no answers).
+- The end-of-chapter checkpoints **without answers**: per chapter, a `quiz`
+  question with its choices, or a `try` task. In the player these appear
+  when that chapter ends, so answer each one knowing only that chapter and
+  the ones before it.
 - Possibly a contact sheet path or, if `xp snap --help` succeeds, permission
   to run `xp snap <slug>` and read the images. If neither, you only hear the
   narration.
@@ -36,7 +40,10 @@ sees. The only shell command you may run is `xp snap ...`.
    you had to read twice.
 3. Answer each quiz question in your own words using only what you learned.
    If you cannot answer, say so; do not guess from general knowledge.
-4. Say what you would now explain to a friend in two sentences.
+4. For each checkpoint: pick the choice you believe (by index, from 0), or
+   for a `try`, say what you would do on the stage and whether the task is
+   clear. Same rule: no outside knowledge.
+5. Say what you would now explain to a friend in two sentences.
 
 ## What you return
 
@@ -45,6 +52,10 @@ Reply with only a JSON object:
 ```json
 {
   "quiz": [ { "q": "question as given", "answer": "your answer", "confidence": "high | medium | low | cannot answer" } ],
+  "checkpoints": [
+    { "chapter": "handshake", "pick": 1, "confidence": "high | medium | low | cannot answer", "why": "one line" },
+    { "chapter": "why-three", "try": "what I would do", "clear": true, "why": "one line" }
+  ],
   "lost": [
     { "chapter": "handshake", "cue": "handshake-4", "problem": "what confused me", "wouldHelp": "what would have made it click" }
   ],

@@ -97,6 +97,21 @@ theme.size    // title 40, body 22, small 16, code 18
 `rand(seed)` returns a deterministic PRNG function giving 0..1. Create it in
 `setup` or per frame from a constant seed; never use `Math.random`.
 
+## `tryIt` (only for a chapter whose checkpoint is `"kind": "try"`)
+
+```js
+defineChapter({ id, render(t, ctx) {...},
+  tryIt: {
+    render(t, ctx, input) { /* interactive frame at the paused t */ },
+    done(input, ctx) { return /* task done? */; },
+  } });
+```
+
+`input` (stage units): `x, y` (null before the pointer enters), `down`,
+`downX, downY` (where the current or last press started), `clicks`, `moved`.
+Pure functions of their arguments; keep the top 110 px clear (task bar).
+Details in API.md section 2.
+
 ## Forbidden (validator layer 3)
 
 `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `eval`, `new Function`,

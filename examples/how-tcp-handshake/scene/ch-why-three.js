@@ -41,33 +41,11 @@ export default defineChapter({
       state.steps.forEach((s, i) => {
         const a = partA * ctx.progress("w3-1", { from: 0.8 + i * 1.3, dur: 0.6, ease: ease.out });
         if (a <= 0) return;
-        const y = ys[i] + (1 - Math.min(1, a / Math.max(partA, 1e-6))) * 12;
-        draw.box(g, { x: R.x, y, w: R.w, h: R.h, r: 12, alpha: a });
-        draw.circle(g, { x: R.x + 34, y: y + R.h / 2, r: 16, fill: draw.mix(C.grid, C.panel, 0.3), stroke: null, label: String(s.n), labelSize: 16, alpha: a });
-        draw.label(g, s.dir, { x: R.x + 66, y: y + R.h / 2, size: 18, color: C.muted, weight: 500, alpha: a });
-        draw.pill(g, s.flag, { x: R.x + 300, y: y + R.h / 2, fill: s.color, color: "#fff", alpha: a });
-        draw.label(g, "“" + s.text + "”", { x: R.x + 350, y: y + R.h / 2, size: 19, color: C.fg, alpha: a });
+        drawStep(g, R, s, ys[i] + (1 - Math.min(1, a / Math.max(partA, 1e-6))) * 12, a);
       });
       if (merge > 0) {
-        const hy = ys[1], hh = ys[2] + R.h - ys[1];
-        draw.highlight(g, { x: R.x, y: hy, w: R.w, h: hh, r: 14, color: colors.synack, pad: 8, alpha: partA * merge });
-        const tagW = draw.measure(g, "one segment: SYN-ACK", { size: 17, weight: 600 }) + 20;
-        draw.pill(g, "one segment: SYN-ACK", { x: R.x + R.w - 24 - tagW / 2, y: hy + hh / 2, fill: colors.synack, color: "#fff", size: 17, shadow: true, alpha: partA * ctx.progress("w3-2", { from: 1.6, dur: 0.6 }) });
-        // Result: three packets on the wire.
-        const res = partA * ctx.progress("w3-2", { from: 2.6, dur: 0.8, ease: ease.out });
-        const y = 560;
-        const items = [["SYN", colors.syn], ["SYN-ACK", colors.synack], ["ACK", colors.ack]];
-        const widths = items.map(([txt]) => draw.measure(g, txt, { size: 18, weight: 600 }) + 24);
-        const head = draw.measure(g, "4 steps, 3 packets:", { size: 22, weight: 650 });
-        const total = head + 24 + widths.reduce((a, b) => a + b, 0) + 40 * (items.length - 1);
-        let x = 640 - total / 2;
-        draw.label(g, "4 steps, 3 packets:", { x, y, size: 22, weight: 650, alpha: res });
-        x += head + 24;
-        items.forEach(([txt, col], i) => {
-          draw.pill(g, txt, { x: x + widths[i] / 2, y, size: 18, fill: col, color: "#fff", alpha: res });
-          x += widths[i] + 40;
-          if (i < items.length - 1) draw.arrow(g, { from: [x - 34, y], to: [x - 8, y], head: 8, width: 2, color: C.muted, alpha: res });
-        });
+        drawMerged(g, colors, R, ys, partA * merge, partA * ctx.progress("w3-2", { from: 1.6, dur: 0.6 }),
+          partA * ctx.progress("w3-2", { from: 2.6, dur: 0.8, ease: ease.out }));
       }
     }
 
@@ -134,4 +112,85 @@ export default defineChapter({
         alpha: partC * ctx.progress("w3-5", { from: 3.0, dur: 0.6 }) });
     }
   },
+
+  // "Try it" checkpoint: drag the server's SYN (step 3) onto its ACK (step 2)
+  // to fold four steps into three packets. Pure function of the pointer input.
+  tryIt: {
+    render(t, ctx, input) {
+      const { g, shared: S, state } = ctx;
+      const R = state.row;
+      const d = foldDrag(R, input);
+      const base = [R.y[0], R.y[1], R.y[2], R.y[3]];
+      if (d.merged) {
+        const ys = [R.y[0], R.y[1] + 14, R.y[2] - 6, R.y[3] - 6];
+        state.steps.forEach((s, i) => drawStep(g, R, s, ys[i], 1));
+        drawMerged(g, S.colors, R, ys, 1, 1, 1);
+        return;
+      }
+      // Hint: a dashed arrow from step 3 up to step 2 until the viewer grabs it.
+      if (!d.dragging) {
+        const x = R.x + R.w + 30;
+        draw.arrow(g, { from: [x, R.y[2] + R.h / 2], to: [x, R.y[1] + R.h / 2], color: S.colors.synack, width: 2.5, dash: [5, 5], head: 9 });
+        draw.label(g, "drag", { x: x + 14, y: (R.y[1] + R.y[2] + R.h) / 2, size: 16, weight: 600, color: S.colors.synack });
+      }
+      state.steps.forEach((s, i) => { if (i !== 2) drawStep(g, R, s, base[i], d.dragging && d.over && i === 1 ? 0.6 : 1); });
+      if (d.over) draw.highlight(g, { x: R.x, y: R.y[1], w: R.w, h: R.h, r: 14, color: S.colors.synack, pad: 6 });
+      // Step 3 follows the pointer while dragged, and lifts when hovered.
+      drawStep(g, R, state.steps[2], R.y[2] + d.dy, 1, d.dragging || d.hover);
+      draw.label(g, "Both go from the server to the client. Can they travel together?", { x: 640, y: 560, align: "center", size: 19, color: C.muted });
+    },
+    done(input, ctx) {
+      return foldDrag(ctx.state.row, input).merged;
+    },
+  },
 });
+
+/** One step row: number, direction, flag pill and quote. */
+function drawStep(g, R, s, y, a, lifted = false) {
+  draw.box(g, { x: R.x, y, w: R.w, h: R.h, r: 12, alpha: a, shadow: lifted || undefined, stroke: lifted ? s.color : undefined });
+  draw.circle(g, { x: R.x + 34, y: y + R.h / 2, r: 16, fill: draw.mix(C.grid, C.panel, 0.3), stroke: null, label: String(s.n), labelSize: 16, alpha: a });
+  draw.label(g, s.dir, { x: R.x + 66, y: y + R.h / 2, size: 18, color: C.muted, weight: 500, alpha: a });
+  draw.pill(g, s.flag, { x: R.x + 300, y: y + R.h / 2, fill: s.color, color: "#fff", alpha: a });
+  draw.label(g, "“" + s.text + "”", { x: R.x + 350, y: y + R.h / 2, size: 19, color: C.fg, alpha: a });
+}
+
+/** Steps 2 and 3 framed as one SYN-ACK segment, and the "4 steps, 3 packets" line. */
+function drawMerged(g, colors, R, ys, hiAlpha, tagAlpha, res) {
+  const hy = ys[1], hh = ys[2] + R.h - ys[1];
+  draw.highlight(g, { x: R.x, y: hy, w: R.w, h: hh, r: 14, color: colors.synack, pad: 8, alpha: hiAlpha });
+  const tagW = draw.measure(g, "one segment: SYN-ACK", { size: 17, weight: 600 }) + 20;
+  draw.pill(g, "one segment: SYN-ACK", { x: R.x + R.w - 24 - tagW / 2, y: hy + hh / 2, fill: colors.synack, color: "#fff", size: 17, shadow: true, alpha: tagAlpha });
+  // Result: three packets on the wire.
+  const y = 560;
+  const items = [["SYN", colors.syn], ["SYN-ACK", colors.synack], ["ACK", colors.ack]];
+  const widths = items.map(([txt]) => draw.measure(g, txt, { size: 18, weight: 600 }) + 24);
+  const head = draw.measure(g, "4 steps, 3 packets:", { size: 22, weight: 650 });
+  const total = head + 24 + widths.reduce((a, b) => a + b, 0) + 40 * (items.length - 1);
+  let x = 640 - total / 2;
+  draw.label(g, "4 steps, 3 packets:", { x, y, size: 22, weight: 650, alpha: res });
+  x += head + 24;
+  items.forEach(([txt, col], i) => {
+    draw.pill(g, txt, { x: x + widths[i] / 2, y, size: 18, fill: col, color: "#fff", alpha: res });
+    x += widths[i] + 40;
+    if (i < items.length - 1) draw.arrow(g, { from: [x - 34, y], to: [x - 8, y], head: 8, width: 2, color: C.muted, alpha: res });
+  });
+}
+
+/**
+ * Where the drag of step 3 stands, from the pointer input alone.
+ * merged: the last press started on step 3 and was released over step 2.
+ */
+function foldDrag(R, input) {
+  const onRow = (x, y, i) => x != null && y != null && x >= R.x && x <= R.x + R.w && y >= R.y[i] && y <= R.y[i] + R.h;
+  const grabbed = onRow(input.downX, input.downY, 2);
+  const dy = grabbed && input.y != null ? draw.clamp(input.y - input.downY, R.y[1] - R.y[2] - 30, R.h) : 0;
+  const over = grabbed && Math.abs(R.y[2] + dy - R.y[1]) < R.h * 0.6;
+  const dragging = grabbed && input.down;
+  return {
+    dragging,
+    dy: dragging ? dy : 0,
+    over: dragging && over,
+    hover: !input.down && onRow(input.x, input.y, 2),
+    merged: grabbed && !input.down && over,
+  };
+}

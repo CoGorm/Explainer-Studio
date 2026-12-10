@@ -15,6 +15,25 @@
  * @property {string} id chapter id from explainer.json
  * @property {(stage: Stage, shared: any) => any} [setup] runs once; its return value is ctx.state
  * @property {(t: number, ctx: any) => void} render draws one frame; must be a pure function of t
+ * @property {TryIt} [tryIt] interactive "try it" checkpoint at the chapter's end (see API.md)
+ */
+
+/**
+ * Pointer state for a "try it" checkpoint, in logical stage units (1280 x 720).
+ * @typedef {Object} TryInput
+ * @property {number|null} x pointer x, or null before the pointer has entered the stage
+ * @property {number|null} y pointer y, or null before the pointer has entered the stage
+ * @property {boolean} down the primary button or a touch is pressed
+ * @property {number|null} downX where the current (or last) press started
+ * @property {number|null} downY where the current (or last) press started
+ * @property {number} clicks completed presses so far
+ * @property {number} moved total pointer travel while pressed
+ */
+
+/**
+ * @typedef {Object} TryIt
+ * @property {(t: number, ctx: any, input: TryInput) => void} render draws the interactive frame; a pure function of (t, input)
+ * @property {(input: TryInput, ctx: any) => boolean} [done] true once the viewer has done the task
  */
 
 /**
@@ -34,6 +53,12 @@ export function defineChapter(def) {
   }
   if (typeof def.render !== "function") throw new Error(`xp runtime: chapter "${def.id}" has no render(t, ctx) function`);
   if (def.setup != null && typeof def.setup !== "function") throw new Error(`xp runtime: chapter "${def.id}" setup must be a function`);
+  if (def.tryIt != null) {
+    if (typeof def.tryIt !== "object" || typeof def.tryIt.render !== "function") {
+      throw new Error(`xp runtime: chapter "${def.id}" tryIt needs a render(t, ctx, input) function`);
+    }
+    if (def.tryIt.done != null && typeof def.tryIt.done !== "function") throw new Error(`xp runtime: chapter "${def.id}" tryIt.done must be a function`);
+  }
   return Object.freeze({ ...def, kind: "xp-chapter" });
 }
 

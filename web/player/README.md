@@ -41,6 +41,7 @@ package with unsaved Studio changes asks first.
 | `ui/tree.js` | Library tree, folder model, drag-to-folder, explainer context menu (open / publish / move to / new folder). | yes |
 | `ui/transport.js` | Play button, previous/next cue, segmented chapter progress bar (`segBar`, drag to seek), time, speed, volume. | yes |
 | `ui/transcript.js` | Transcript: cues by chapter, current cue highlighted and kept in view, click to seek. | yes |
+| `ui/checkpoint.js` | End-of-chapter checkpoint card over the stage: quiz choices with feedback, or the "try it" task bar. | yes |
 | `ui/notes.js` | Notes list (seek, resolve, delete) and "Add a note at <time>" box. | yes |
 | `ui/jobs.js`, `ui/log-drawer.js` | Job cards (running, queued, finished), jobs drawer, and the log drawer that streams `GET /api/jobs/<id>/log?from=`. | yes |
 | `ui/keys.js` | Keyboard shortcuts for the package views and the `?` help. | help overlay |
@@ -55,7 +56,7 @@ package with unsaved Studio changes asks first.
 
 Package views: Space/K play-pause, ←/→ 5 s, J/L 10 s, `,`/`.` previous/next cue, 1-9 chapter,
 Home/End, M mute, C captions (Theatre), F fullscreen, N add a note at the current time (Workspace:
-focuses the note box; Studio: asks for the text), D frame-time readout, ? help, Esc back (Workspace
+focuses the note box; Studio: asks for the text), D frame-time readout, Q checkpoints on/off, ? help, Esc back (Workspace
 -> Dashboard, Theatre -> the previous mode). Studio: Ctrl/Cmd+S saves. Dashboard: `/` search,
 `g` the Generate box.
 
@@ -64,6 +65,11 @@ focuses the note box; Studio: asks for the text), D frame-time readout, ? help, 
 - Playback starts only from a user gesture (play overlay, play button, Space/K, a click on the stage).
 - Opening a package without a deep link resumes at the saved position, with a "Start over" toast.
 - `window.xpPlayer` points at the live `PlayerCore`, for debugging and automation.
+- End-of-chapter checkpoints (`ui/checkpoint.js`, CONTRACT section 2): when playback runs into the
+  end of a chapter that has a `checkpoint`, `PlayerCore` pauses on its last frame and the card opens
+  (quiz over a scrim; "try it" as a bar while the stage takes pointer input via `xp:try`). At a
+  quiz, 1-9 pick a choice; Enter, Space or Continue play on. Seeks never open one, Studio turns
+  them off, and Q toggles them (saved in `xp.prefs`).
 - Legacy packages (`xp/legacy-html`) show their page in the stage area in Workspace and Theatre;
   Studio explains that they cannot be edited.
 - The Studio Voice lane draws where each cue speaks (from `timeline.json` `start`/`speechEnd`),

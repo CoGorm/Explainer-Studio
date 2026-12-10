@@ -10,6 +10,9 @@ import { estimateTimeline, indexCues, selectChapter, makeCtx } from "./ctx.js";
 export const STAGE_W = 1280;
 export const STAGE_H = 720;
 
+/** Input before the viewer has touched the stage. */
+const emptyInput = Object.freeze({ x: null, y: null, down: false, downX: null, downY: null, clicks: 0, moved: 0 });
+
 /**
  * @typedef {Object} MountOptions
  * @property {HTMLCanvasElement} canvas
@@ -22,6 +25,10 @@ export const STAGE_H = 720;
  * @typedef {Object} Mounted
  * @property {(t: number) => void} render draw the frame at global time t (seconds)
  * @property {(w?: number, h?: number) => void} resize set the CSS size; defaults to canvas.clientWidth/Height. Re-renders the last frame.
+ * @property {(t: number, input: import("./scene.js").TryInput) => boolean} renderTry draw the "try it" frame of the chapter at t
+ *   (its tryIt.render, or plain render when it has none) and return tryIt.done(input, ctx)
+ * @property {(t: number) => boolean} hasTry does the chapter at t define tryIt?
+ * @property {(x: number, y: number) => [number, number]} toStage CSS pixels relative to the canvas -> logical stage units
  * @property {() => void} destroy stop rendering; further calls are no-ops
  */
 
@@ -56,6 +63,7 @@ export function mount(scene, opts) {
   let W = 0, H = 0, scale = 1, ox = 0, oy = 0, dpr = 1;
   let destroyed = false;
   /** @type {number|null} */ let lastT = null;
+  /** @type {any} */ let lastInput = null;
 
   /** @param {number} [w] @param {number} [h] */
   function resize(w, h) {
@@ -71,14 +79,34 @@ export function mount(scene, opts) {
     scale = Math.min(W / STAGE_W, H / STAGE_H);
     ox = (W - STAGE_W * scale) / 2;
     oy = (H - STAGE_H * scale) / 2;
-    if (lastT != null) render(lastT);
+    if (lastT != null) frame(lastT, lastInput);
   }
 
   /** @param {number} t */
-  function render(t) {
-    if (destroyed) return;
+  function render(t) { frame(t, null); }
+
+  /** @param {number} t @param {any} input @returns {boolean} */
+  function renderTry(t, input) { return frame(t, Object.freeze({ ...emptyInput, ...input })); }
+
+  /** @param {number} t */
+  function hasTry(t) {
+    const info = selectChapter(timeline, Number(t) || 0);
+    return !!(info && chapters.get(info.id)?.def.tryIt);
+  }
+
+  /** @param {number} x @param {number} y @returns {[number, number]} */
+  function toStage(x, y) { return [(x * dpr - ox) / scale, (y * dpr - oy) / scale]; }
+
+  /**
+   * Draw one frame. With `input`, the chapter's tryIt draws it instead of render.
+   * @param {number} t @param {any} input @returns {boolean} tryIt.done
+   */
+  function frame(t, input) {
+    if (destroyed) return false;
     t = Number(t) || 0;
     lastT = t;
+    lastInput = input;
+    let done = false;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.fillStyle = theme.colors.bg;
@@ -96,8 +124,16 @@ export function mount(scene, opts) {
       const chapter = { id: info.id, title, start: +info.start, end: +info.end };
       if (entry) {
         const ctx = makeCtx({ g, t, chapter, cues, shared, state: entry.state, manifest, timeline });
+        const tryIt = input ? entry.def.tryIt : null;
         g.save();
-        try { entry.def.render(t, ctx); } finally { g.restore(); }
+        try {
+          if (tryIt) {
+            tryIt.render(t, ctx, input);
+            done = typeof tryIt.done === "function" && !!tryIt.done(input, ctx);
+          } else {
+            entry.def.render(t, ctx);
+          }
+        } finally { g.restore(); }
       } else {
         placeholder(g, title, `No scene module for chapter "${info.id}"`);
       }
@@ -105,11 +141,15 @@ export function mount(scene, opts) {
       placeholder(g, (manifest && manifest.title) || "Empty explainer", "The timeline has no chapters");
     }
     g.restore();
+    return done;
   }
 
   resize();
   return {
     render,
+    renderTry,
+    hasTry,
+    toStage,
     resize,
     destroy() { destroyed = true; chapters.clear(); },
   };

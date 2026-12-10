@@ -99,6 +99,40 @@ pub struct Chapter {
     pub goal: String,
     #[serde(default)]
     pub cues: Vec<Cue>,
+    /// Optional pause at the end of the chapter: a quick question or a "try it" moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<Checkpoint>,
+}
+
+/// An end-of-chapter checkpoint. The player pauses when playback reaches the
+/// chapter's end and shows it; the viewer answers (or skips) and playback goes on.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Checkpoint {
+    /// `quiz`: a multiple-choice question. `try`: the scene takes pointer input
+    /// (the chapter module defines `tryIt`) and the viewer does the task.
+    pub kind: CheckpointKind,
+    /// The question (quiz) or the task (try), one or two short sentences.
+    pub prompt: String,
+    /// Quiz only: 2 to 5 answer choices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// Quiz only: index of the correct choice (from 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<usize>,
+    /// Shown after the viewer answers or finishes: why the answer is right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explain: Option<String>,
+    /// Try only: a hint the viewer can reveal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckpointKind {
+    Quiz,
+    Try,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]

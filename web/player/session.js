@@ -13,6 +13,7 @@ import { fetchPackage, fetchNotes, addNote, patchNote, deleteNote } from "./api.
 import { store } from "./store.js";
 import { h, icon } from "./dom.js";
 import { fmtTime } from "./timeline.js";
+import { checkpointCard } from "./ui/checkpoint.js";
 
 /** @typedef {import("./api.js").Note} Note */
 /** @typedef {import("./router.js").Route} Route */
@@ -53,6 +54,10 @@ export class PackageSession extends EventTarget {
     this.dev = h("div", { class: "stage__dev", hidden: true });
     this.toastEl = h("div", { class: "stage__toast", hidden: true });
     this.stageEl = h("div", { class: "stage" }, this.frameHost, click, this.playOverlay, this.errCard, this.dev, this.toastEl);
+    /** End-of-chapter checkpoints are shown unless a view (Studio) turns them off. */
+    this.checkpointsAllowed = true;
+    this.checkpointUI = checkpointCard(this);
+    this.stageEl.insertBefore(this.checkpointUI.el, this.errCard);
     this._toastTimer = 0;
     this._attached = false;
 
@@ -145,7 +150,9 @@ export class PackageSession extends EventTarget {
       }
       c.seek(startAt);
       if (opts.playing) c.play();
+      c.setCheckpointsAllowed(this.checkpointsAllowed);
       c.addEventListener("state", () => this._syncOverlay());
+      c.addEventListener("checkpoint", () => this.checkpointUI.sync());
       c.addEventListener("stage-error", () => this._renderError());
       c.addEventListener("stage", () => this._renderError());
       let n = 0;
@@ -153,6 +160,7 @@ export class PackageSession extends EventTarget {
       for (const b of this._bindings) this._bindOne(c, b);
       this._syncOverlay();
       this._renderError();
+      this.checkpointUI.sync();
       if (resumed) this.toast(`Resumed at ${fmtTime(startAt)}`, { label: "Start over", fn: () => c.seek(0) });
     }
     this.loaded = true;
@@ -193,6 +201,19 @@ export class PackageSession extends EventTarget {
   toggleFullscreen(el = this.stageEl) {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else el.requestFullscreen?.().catch(() => {});
+  }
+  /** Studio turns checkpoints off while editing. @param {boolean} allowed */
+  setCheckpointsAllowed(allowed) {
+    this.checkpointsAllowed = allowed;
+    this.core?.setCheckpointsAllowed(allowed);
+  }
+  /** Viewer preference: checkpoints on or off (saved). */
+  toggleCheckpoints() {
+    const c = this.core;
+    if (!c) return;
+    if (!c.checkpointDefs.size) { this.toast("This explainer has no checkpoints"); return; }
+    c.setCheckpoints(!c.checkpointsOn);
+    this.toast(c.checkpointsOn ? "Checkpoints on: playback pauses for a quick check after chapters" : "Checkpoints off");
   }
   toggleDev() { this.dev.hidden = !this.dev.hidden; this._renderDev(); }
 

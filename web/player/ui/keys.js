@@ -15,6 +15,8 @@ export const SHORTCUTS = [
   ["C", "Captions (Theatre)"],
   ["F", "Fullscreen"],
   ["N", "Add a note at the current time"],
+  ["Q", "Chapter checkpoints on / off"],
+  ["1 – 9 / Enter", "Answer / continue (at a checkpoint)"],
   ["D", "Frame-time readout"],
   ["Esc", "Back"],
   ["?", "This help"],
@@ -47,6 +49,7 @@ export function bindKeys(s, o) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isTyping(e.target)) return;
     if (document.querySelector(".backdrop") && !(helpEl && (e.key === "?" || e.key === "Escape"))) return;
+    if (s.checkpointUI.key(e)) { e.preventDefault(); return; }
     if (o.extra && o.extra(e)) { e.preventDefault(); return; }
     const c = s.core;
     const k = e.key;
@@ -64,6 +67,7 @@ export function bindKeys(s, o) {
       case "f": case "F": if (o.onFullscreen) o.onFullscreen(); else s.toggleFullscreen(); break;
       case "n": case "N": if (o.onNote) o.onNote(); else handled = false; break;
       case "d": case "D": s.toggleDev(); break;
+      case "q": case "Q": s.toggleCheckpoints(); break;
       case "Home": c?.seek(0); break;
       case "End": if (c) c.seek(c.duration); break;
       case "?": toggleHelp(); break;

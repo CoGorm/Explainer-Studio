@@ -63,6 +63,8 @@ decide the owner and write it as a concrete fix item:
 | wording, pacing, a missing step, pronunciation, a fact | lead (script) | cue ids in the note, or quote search in `text` |
 | a time ("at 1:42") | look up the cue in `timeline.json` whose `[start, end)` contains it | then route by content |
 | what is on screen in one chapter | that chapter's animator | the cue's `chapter` |
+| a checkpoint's question, choices, hint or explanation | lead (script) | the chapter's `checkpoint` |
+| how a "try it" moment looks or responds | that chapter's animator (`tryIt`) | the chapter's `checkpoint` |
 | a recurring object, colours, layout across chapters | lead (`shared.js`), then animators of affected chapters | |
 | a fact you are unsure about | `fact-checker` first | |
 

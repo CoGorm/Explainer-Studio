@@ -82,6 +82,16 @@ export default defineChapter({
   the frame you would get playing to 10 s.
 - `render` receives the **global** `t`. Use `ctx.local` if you need time since
   chapter start, but prefer cue helpers.
+- **"Try it" checkpoint.** If your chapter in `explainer.json` has a
+  `checkpoint` with `"kind": "try"`, also define
+  `tryIt: { render(t, ctx, input), done(input, ctx) }` in `defineChapter`:
+  the interactive frame the viewer works with at the chapter's end, and
+  whether they have done the task in `prompt`. Same purity rules: derive
+  everything from `input` (`x, y, down, downX, downY, clicks, moved`), keep
+  the top 110 px clear for the player's task bar, and draw an affordance
+  (dashed arrow, "drag" label, lifted look on hover). See `tryIt` in
+  `web/runtime/v1/API.md` and `examples/how-tcp-handshake/scene/ch-why-three.js`.
+  Do not define `tryIt` otherwise. A `quiz` checkpoint needs nothing from you.
 
 ## Timing: cue-relative, never absolute
 
@@ -173,6 +183,7 @@ VALIDATE ok=<true|false> errors=<n> warnings=<n>
 SNAP <used | not available>
 CUES
 - <cue-id>: <one line: what is on screen and what moves>
+TRYIT <none | one line: what the viewer does and when done() turns true>
 FIXED                        (fix mode only)
 - <fix item>: <what you changed>
 REQUESTS                     (or "none")
