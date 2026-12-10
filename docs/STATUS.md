@@ -7,7 +7,7 @@
 - `xp import-legacy` wraps an old single-file explainer (tested with QAM).
 
 ## GUI (2026-12-11)
-Four views from cody's "Explainer Studio screens" design, dark and light (Theatre always dark):
+Four views from the "Explainer Studio screens" design, dark and light (Theatre always dark):
 Dashboard (home: library folders, Generate box, continue watching, jobs being made), Workspace
 (three panels: library, stage + transport, transcript and notes), Studio (outline, cue inspector,
 save, checks, redo voice/visual, revise with notes, publish, timeline lanes) and Theatre (cinema).
@@ -17,12 +17,12 @@ the real server, with fake `claude`/TTS commands standing in for the jobs.
 
 ## Not tested yet
 - A real `/explainer` generation or revise job started from the GUI (needs Claude Code logged in on your machine).
-- Qwen3-TTS and Chatterbox engines: code and uv extras written, only syntax-checked (PyTorch wheel index was blocked here, no GPU). Needs the Phase 0 bake-off on cody's machine.
+- Qwen3-TTS and Chatterbox engines: code and uv extras written, only syntax-checked (PyTorch wheel index was blocked here, no GPU). Needs the Phase 0 bake-off on the target machine.
 - ROCm / CUDA / Vulkan backend detection on real hardware (this container is CPU only).
 - `/explainer` skill and agent team in a live Claude Code run.
 - `xp gui` opening a real window (no display here); fullscreen.
 
-## Assumptions made while cody was away
+## Assumptions made during the first build
 1. Player and runtime are plain JavaScript ES modules with JSDoc and an `index.d.ts`, no TypeScript build step or Vite. They are embedded into the binary as-is. Easier to change, nothing to compile.
 2. Narration plays through one `<audio>` element (pitch-preserving speed), as in PLAN section 2, not WebAudio. A timer clock takes over if audio is missing or fails.
 3. The static safety scan (layer 3) uses a small hand-written JS tokenizer in Rust instead of `oxc`, to keep the build light.
