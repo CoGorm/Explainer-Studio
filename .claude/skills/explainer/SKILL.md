@@ -130,9 +130,11 @@ Write the full script into
 template chapter with your chapters; for every cue set `id`
 (`<chapter>-<n>`), `text`, `say` when TTS needs help, `visual` (a concrete
 note for the animator: what is on stage, what moves, what is highlighted),
-and `gapAfter`/`minDur` only where a beat is needed. Add `quiz` (3 to 6
-questions that test the chapter goals) and `sources` from the summary. Add
-`lexicon.json` for acronyms if needed.
+and `gapAfter`/`minDur` only where a beat is needed. Give most chapters an
+end-of-chapter `checkpoint` (a `quiz` question on its goal, or for at most
+one or two chapters a hands-on `try`; see "Checkpoints" in the script guide).
+Add `quiz` (3 to 6 questions that test the chapter goals) and `sources` from
+the summary. Add `lexicon.json` for acronyms if needed.
 
 ```bash
 xp validate <slug> --json
@@ -202,8 +204,9 @@ spawning; after the animators return, report how many chapters are ready
 
 Spawn one `animator` per chapter **in parallel, all in a single message**.
 Each prompt contains: `slug`, `chapter`, `mode: write`, which
-`research/*.md` files are relevant, and anything about how this chapter
-connects to its neighbours that is not obvious from the script. Do not
+`research/*.md` files are relevant, anything about how this chapter
+connects to its neighbours that is not obvious from the script, and, for a
+chapter with a `try` checkpoint, that it must define `tryIt` for that task. Do not
 include the other chapters' plans.
 
 At `best`, for each hard chapter also prepare candidates **before** spawning:
@@ -259,15 +262,22 @@ prefixed by the cue id (`[why-1] ...`). Nothing else: no visual notes, no
 goals, no answers.
 
 Spawn **in parallel** (one message):
-- `learner`: audience, transcript path, the quiz **questions only**, and (if
-  `xp snap --help` succeeds) permission to run `xp snap <slug>`.
+- `learner`: audience, transcript path, the quiz **questions only**, the
+  checkpoints **without answers** (per chapter: `prompt` and `choices` for a
+  quiz, `prompt` for a try), and (if `xp snap --help` succeeds) permission to
+  run `xp snap <slug>`.
 - `fact-checker`: `slug`, `pass: final`.
 - `visual-reviewer`: `slug`.
 
 Wait for all three. Merge into **one fix list**, grouped by owner:
 - Learner quiz answers: compare with the real `quiz` answers. Wrong or
   "cannot answer" points to the chapter whose goal covers it: strengthen its
-  script or visuals. `lost` items become script fixes (yours) or visual fixes
+  script or visuals.
+- Learner checkpoint answers: a wrong pick means either the chapter did not
+  teach it (strengthen the chapter) or the question is ambiguous (fix the
+  `prompt`, `choices` or `explain` yourself). A try the learner could not
+  work out from the prompt needs a clearer `prompt`/`hint` (yours) or a
+  clearer affordance in `tryIt` (the animator). `lost` items become script fixes (yours) or visual fixes
   (the chapter's animator).
 - Fact-check errors: script fixes (yours); visual facts go to the animator.
 - Visual-reviewer fixes: by chapter; `crossChapter` items are yours.

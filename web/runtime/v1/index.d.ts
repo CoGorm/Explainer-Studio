@@ -71,6 +71,31 @@ export interface ChapterDef<Shared = any, State = any> {
   id: string;
   setup?(stage: Stage, shared: Shared): State;
   render(t: number, ctx: Ctx<Shared, State>): void;
+  /** Interactive "try it" checkpoint at the chapter's end (explainer.json checkpoint kind "try"). */
+  tryIt?: TryIt<Shared, State>;
+}
+
+/** Pointer state for a "try it" checkpoint, in logical stage units (1280 x 720). */
+export interface TryInput {
+  /** Pointer position, or null before the pointer has entered the stage. */
+  readonly x: number | null;
+  readonly y: number | null;
+  /** The primary button or a touch is pressed. */
+  readonly down: boolean;
+  /** Where the current (or last) press started; null before the first press. */
+  readonly downX: number | null;
+  readonly downY: number | null;
+  /** Completed presses so far. */
+  readonly clicks: number;
+  /** Total pointer travel while pressed. */
+  readonly moved: number;
+}
+
+export interface TryIt<Shared = any, State = any> {
+  /** Draws the interactive frame. Pure function of (t, input): same rules as render. */
+  render(t: number, ctx: Ctx<Shared, State>, input: TryInput): void;
+  /** True once the viewer has done the task. Pure. */
+  done?(input: TryInput, ctx: Ctx<Shared, State>): boolean;
 }
 
 export interface SharedDef<Shared = any> {
@@ -212,6 +237,12 @@ export interface MountOptions {
 
 export interface Mounted {
   render(t: number): void;
+  /** Draw the chapter's tryIt frame at t (plain render if it has none); returns tryIt.done(input, ctx). */
+  renderTry(t: number, input: Partial<TryInput>): boolean;
+  /** Does the chapter at t define tryIt? */
+  hasTry(t: number): boolean;
+  /** CSS pixels relative to the canvas -> logical stage units. */
+  toStage(x: number, y: number): [number, number];
   /** CSS size; defaults to canvas.clientWidth/clientHeight. Re-renders the last frame. */
   resize(w?: number, h?: number): void;
   destroy(): void;

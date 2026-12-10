@@ -63,6 +63,28 @@ when writing and by the `script-critic` when checking.
 - Code, symbols, units and maths always need `say` or the lexicon:
   `"text": "x² + y²"`, `"say": "x squared plus y squared"`.
 
+## Checkpoints (end-of-chapter questions and "try it" moments)
+
+Watching passively teaches less than doing, so most chapters end with a
+`checkpoint` (CONTRACT section 2): the player pauses there and the viewer
+answers before moving on.
+
+- Give one to every chapter that teaches something checkable. Skip a chapter
+  that is only a hook or only a recap.
+- `quiz` (the default): one question on the chapter's `goal`, answerable
+  from that chapter alone. 3 or 4 `choices`, one clearly right; wrong choices
+  are real misconceptions from the research, not jokes. Similar length and
+  form, so the right one does not stand out. Vary the right position.
+  `explain` says in one sentence why the answer is right.
+- `try`: when the idea is about manipulating something (drag the arm, fold
+  four steps into three, move a slider and watch the result). Use at most one
+  or two per explainer. The `prompt` is a concrete task with a clear end
+  ("drag step 3 onto step 2"), the `hint` names what to grab, and `explain`
+  says what the viewer just showed. The chapter's animator builds it as
+  `tryIt`.
+- Checkpoints are not narrated. Keep `prompt` under about 120 characters and
+  choices short enough for one line each.
+
 ## Checklist before handing to review
 
 - [ ] Every chapter has a `goal`, 30 to 90 s, linked opening, landing close.
@@ -72,5 +94,8 @@ when writing and by the `script-critic` when checking.
 - [ ] Cue ids `<chapter>-<n>`, unique, in order.
 - [ ] `quiz`: 3 to 6 questions, each answerable from the narration alone and
       tied to a chapter goal.
+- [ ] `checkpoint` on every chapter that teaches something checkable:
+      quiz with 3 to 4 choices, `answer` and `explain`; at most one or two
+      `try`.
 - [ ] `sources`: the primary sources the facts came from.
 - [ ] `xp validate <slug> --json` shows no errors for `explainer.json`.

@@ -69,7 +69,7 @@ export default defineScene({ shared, chapters: [why, handshake] });
 - A timeline chapter that has no module renders a muted placeholder card
   with the chapter title, so a half-finished package still plays.
 
-### `defineChapter({ id, setup?, render })`
+### `defineChapter({ id, setup?, render, tryIt? })`
 
 ```js
 import { defineChapter, draw, ease } from "xp:runtime/v1";
@@ -94,6 +94,49 @@ export default defineChapter({
   chapter renders.
 - The runtime wraps every `render` call in `save()/restore()` and clears the
   stage to `theme.colors.bg` before each frame, so you always start clean.
+
+### `tryIt`: an interactive "try it" checkpoint (optional)
+
+When the chapter's `checkpoint` in `explainer.json` has `"kind": "try"`, the
+player pauses on the chapter's last frame at its end and hands the stage to
+`tryIt` until the viewer continues. `xp validate` requires `tryIt` for such
+a chapter.
+
+```js
+export default defineChapter({
+  id: "fold",
+  render(t, ctx) { /* the normal animation */ },
+  tryIt: {
+    // Draws the interactive frame. t is the paused time (chapter end - 1 ms).
+    render(t, ctx, input) {
+      const grabbed = hit(input.downX, input.downY);          // did the press start on the card?
+      const y = grabbed && input.down ? input.y : HOME_Y;      // follow the pointer while dragged
+      draw.box(ctx.g, { x: 500, y, w: 280, h: 60, label: "drag me" });
+    },
+    // True once the task is done; the player then shows the checkpoint's explain.
+    done(input, ctx) { return hit(input.downX, input.downY) && !input.down && near(input.y, TARGET_Y); },
+  },
+});
+```
+
+`input`, in logical stage units (1280 x 720), frozen:
+
+| Field | Meaning |
+|---|---|
+| `x`, `y` | pointer position; `null` before the pointer has entered the stage |
+| `down` | primary button or touch is pressed |
+| `downX`, `downY` | where the current (or last) press started; `null` before the first press |
+| `clicks` | completed presses so far |
+| `moved` | total pointer travel while pressed |
+
+Rules: both functions are **pure** functions of their arguments, like
+`render` (no state kept between calls, same forbidden list). Derive
+everything from `input`: "the last press started on X and was released over
+Y" covers drags, clicks and drop targets. Leave the top 110 px free of
+anything important: the player's task bar sits there. Keep the task small
+(one drag, one click, one slider) and draw an affordance (a dashed arrow, a
+"drag" label, a lifted look on hover). Example:
+`examples/how-tcp-handshake/scene/ch-why-three.js`.
 
 ---
 
@@ -409,6 +452,9 @@ Used by the player's stage (`web/player/stage.js`) and by test harnesses.
 ```js
 const m = mount(scene, { canvas, manifest, timeline });
 m.render(12.5);         // draw the frame at t = 12.5 s
+m.renderTry(t, input); // draw the chapter's tryIt frame at t; returns tryIt.done(input, ctx)
+m.hasTry(t);            // does the chapter at t define tryIt?
+m.toStage(x, y);        // CSS px relative to the canvas -> [x, y] in stage units
 m.resize();             // re-read canvas.clientWidth/clientHeight (or pass w, h in CSS px)
 m.destroy();
 ```

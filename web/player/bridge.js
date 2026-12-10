@@ -3,7 +3,8 @@
 // It only needs a host element to put the iframe in; it knows nothing else
 // about the page layout.
 //
-// Events: "ready", "error" (detail: {message, stack}), "stats" (detail: {frameMs}).
+// Events: "ready", "error" (detail: {message, stack}), "stats" (detail: {frameMs}),
+// "try-done" (the viewer finished a "try it" checkpoint).
 
 export class StageBridge extends EventTarget {
   /**
@@ -62,6 +63,9 @@ export class StageBridge extends EventTarget {
           detail: { message: String(m.message ?? "Unknown error"), stack: m.stack ? String(m.stack) : "" },
         }));
         break;
+      case "xp:try-done":
+        this.dispatchEvent(new Event("try-done"));
+        break;
       case "xp:stats":
         this.dispatchEvent(new CustomEvent("stats", { detail: { frameMs: Number(m.frameMs) } }));
         break;
@@ -85,6 +89,11 @@ export class StageBridge extends EventTarget {
   /** @param {number} t @param {boolean} playing @param {number} rate */
   frame(t, playing, rate) {
     if (this.ready) this.send({ type: "xp:frame", t, playing, rate });
+  }
+
+  /** Start ("try it" at t) or end the interactive checkpoint mode. @param {boolean} active @param {number} [t] */
+  tryMode(active, t) {
+    if (this.ready) this.send({ type: "xp:try", active, t });
   }
 
   destroy() {

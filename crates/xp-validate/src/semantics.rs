@@ -3,7 +3,7 @@
 use crate::{Issue, Sink, ValidateOptions};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use xp_core::{is_valid_id, Lexicon, Manifest, Package, FORMAT_V1, LEXICON_FILE, MANIFEST_FILE};
+use xp_core::{is_valid_id, CheckpointKind, Lexicon, Manifest, Package, FORMAT_V1, LEXICON_FILE, MANIFEST_FILE};
 
 /// Captions longer than this are hard to read in one go.
 const MAX_CAPTION: usize = 160;
@@ -197,6 +197,7 @@ fn check_chapter(dir: &Path, ch: &xp_core::Chapter, sink: &mut Sink) {
                 .hint("Say what the viewer should understand after this chapter."),
         );
     }
+    check_checkpoint(dir, ch, &file, sink);
     for cue in &ch.cues {
         let issue = |code: &str, msg: String| {
             Issue::new(2, code, msg).chapter(ch.id.clone()).cue(cue.id.clone()).file(MANIFEST_FILE)
@@ -219,6 +220,87 @@ fn check_chapter(dir: &Path, ch: &xp_core::Chapter, sink: &mut Sink) {
                             .hint("Times are in seconds."),
                     );
                 }
+            }
+        }
+    }
+}
+
+/// Most choices a quiz checkpoint may have.
+const MAX_CHOICES: usize = 5;
+
+/// The optional end-of-chapter checkpoint, and the chapter module's `tryIt` for a "try" one.
+fn check_checkpoint(dir: &Path, ch: &xp_core::Chapter, file: &str, sink: &mut Sink) {
+    let issue = |code: &str, msg: String| Issue::new(2, code, msg).chapter(ch.id.clone()).file(MANIFEST_FILE);
+    let id = &ch.id;
+    // Does the chapter module mention `tryIt` (outside comments and strings)?
+    let has_try_it = std::fs::read_to_string(dir.join(file)).ok().and_then(|src| crate::js::tokenize(&src).ok()).map(|toks| {
+        toks.iter().any(|t| matches!(&t.tok, crate::js::Tok::Ident(n) if n == "tryIt"))
+    });
+    let Some(cp) = &ch.checkpoint else {
+        if has_try_it == Some(true) {
+            sink.warn(
+                Issue::new(2, "checkpoint-unused", format!("{file} defines tryIt but chapter \"{id}\" has no \"try\" checkpoint"))
+                    .chapter(id.clone())
+                    .file(file.to_string())
+                    .hint("Add a checkpoint with kind \"try\" to the chapter, or remove tryIt."),
+            );
+        }
+        return;
+    };
+    if cp.prompt.trim().is_empty() {
+        sink.error(issue("checkpoint", format!("chapter \"{id}\" checkpoint has an empty prompt")));
+    }
+    match cp.kind {
+        CheckpointKind::Quiz => {
+            let n = cp.choices.len();
+            if !(2..=MAX_CHOICES).contains(&n) {
+                sink.error(
+                    issue("checkpoint", format!("chapter \"{id}\" quiz checkpoint has {n} choices"))
+                        .hint(format!("Give 2 to {MAX_CHOICES} choices.")),
+                );
+            }
+            if cp.choices.iter().any(|c| c.trim().is_empty()) {
+                sink.error(issue("checkpoint", format!("chapter \"{id}\" quiz checkpoint has an empty choice")));
+            }
+            let mut seen = HashSet::new();
+            if cp.choices.iter().any(|c| !seen.insert(c.trim())) {
+                sink.error(issue("checkpoint", format!("chapter \"{id}\" quiz checkpoint repeats a choice")));
+            }
+            match cp.answer {
+                None => sink.error(
+                    issue("checkpoint", format!("chapter \"{id}\" quiz checkpoint has no answer"))
+                        .hint("Set \"answer\" to the index of the correct choice, from 0."),
+                ),
+                Some(a) if a >= n => sink.error(issue(
+                    "checkpoint",
+                    format!("chapter \"{id}\" quiz checkpoint answer {a} is out of range (choices 0..{})", n.saturating_sub(1)),
+                )),
+                Some(_) => {}
+            }
+            if cp.hint.is_some() {
+                sink.warn(issue("checkpoint", format!("chapter \"{id}\" quiz checkpoint has a hint; only \"try\" shows hints")));
+            }
+            if cp.explain.as_deref().is_none_or(|e| e.trim().is_empty()) {
+                sink.warn(
+                    issue("checkpoint-explain", format!("chapter \"{id}\" quiz checkpoint has no explain"))
+                        .hint("Say in one sentence why the answer is right; the viewer sees it after answering."),
+                );
+            }
+        }
+        CheckpointKind::Try => {
+            if !cp.choices.is_empty() || cp.answer.is_some() {
+                sink.error(
+                    issue("checkpoint", format!("chapter \"{id}\" try checkpoint has choices or an answer"))
+                        .hint("Only \"quiz\" checkpoints have choices and an answer."),
+                );
+            }
+            if has_try_it == Some(false) {
+                sink.error(
+                    Issue::new(2, "checkpoint-try", format!("chapter \"{id}\" has a \"try\" checkpoint but {file} defines no tryIt"))
+                        .chapter(id.clone())
+                        .file(file.to_string())
+                        .hint("Add tryIt: { render(t, ctx, input), done(input, ctx) } to defineChapter (see scene runtime API)."),
+                );
             }
         }
     }
@@ -381,6 +463,57 @@ mod tests {
         }
         assert!(has(&r.warnings, "missing-goal"));
         assert!(has(&r.warnings, "caption-length"));
+    }
+
+    #[test]
+    fn checkpoints() {
+        let (_t, d) = pkg_dir();
+        edit_manifest(&d, |v| {
+            v["chapters"][0]["checkpoint"] = json!({
+                "kind": "quiz", "prompt": "Which?", "choices": ["x", "y"], "answer": 1, "explain": "Because y."
+            });
+        });
+        let r = run(&d);
+        assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:#?}", r);
+
+        edit_manifest(&d, |v| {
+            v["chapters"][0]["checkpoint"] = json!({ "kind": "quiz", "prompt": " ", "choices": ["x", "x", ""], "answer": 3 });
+            v["chapters"][1]["checkpoint"] = json!({ "kind": "try", "prompt": "Drag it.", "answer": 0 });
+        });
+        let r = run(&d);
+        let msgs: Vec<_> = r.errors.iter().filter(|e| e.code == "checkpoint").map(|e| e.message.as_str()).collect();
+        for want in ["empty prompt", "empty choice", "repeats a choice", "out of range", "choices or an answer"] {
+            assert!(msgs.iter().any(|m| m.contains(want)), "{want}: {msgs:#?}");
+        }
+        assert!(r.errors.iter().any(|e| e.code == "checkpoint-try" && e.file.as_deref() == Some("scene/ch-b.js")));
+        assert!(has(&r.warnings, "checkpoint-explain"));
+
+        // A tryIt in the module satisfies "try"; one in a comment does not.
+        edit_manifest(&d, |v| {
+            v["chapters"][0]["checkpoint"] = json!({ "kind": "quiz", "prompt": "Q?", "choices": ["x"] });
+            v["chapters"][1]["checkpoint"] = json!({ "kind": "try", "prompt": "Drag it.", "hint": "Grab the dot." });
+        });
+        write(&d, "scene/ch-b.js", "import { defineChapter } from \"xp:runtime/v1\";\n// tryIt\nexport default defineChapter({ id: \"b\", render(t, ctx) {} });\n");
+        let r = run(&d);
+        assert!(r.errors.iter().any(|e| e.code == "checkpoint" && e.message.contains("1 choices")));
+        assert!(r.errors.iter().any(|e| e.code == "checkpoint" && e.message.contains("no answer")));
+        assert!(has(&r.errors, "checkpoint-try"));
+        write(&d, "scene/ch-b.js", "import { defineChapter } from \"xp:runtime/v1\";\nexport default defineChapter({ id: \"b\", render(t, ctx) {}, tryIt: { render(t, ctx, input) {}, done(input) { return input.clicks > 0; } } });\n");
+        let r = run(&d);
+        assert!(!has(&r.errors, "checkpoint-try"), "{:#?}", r.errors);
+
+        // tryIt without a try checkpoint is a warning.
+        edit_manifest(&d, |v| { v["chapters"][1].as_object_mut().unwrap().remove("checkpoint"); });
+        let r = run(&d);
+        assert!(has(&r.warnings, "checkpoint-unused"));
+    }
+
+    #[test]
+    fn checkpoint_schema() {
+        let (_t, d) = pkg_dir();
+        edit_manifest(&d, |v| { v["chapters"][0]["checkpoint"] = json!({ "kind": "poll", "prompt": "Q?" }); });
+        let r = run(&d);
+        assert!(r.errors.iter().any(|e| e.layer == 1), "{:#?}", r.errors);
     }
 
     #[test]

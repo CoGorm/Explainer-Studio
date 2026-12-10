@@ -31,6 +31,8 @@ them: confirm each claim independently, preferably against primary sources
   simplification only if a viewer would later have to unlearn it, and suggest
   a wording that stays simple but true.
 - `quiz` answers and `sources` URLs (do the sources say what is claimed?).
+- Chapter `checkpoint`s: the marked `answer` is right, no other choice is
+  also right, and `explain` is accurate.
 - Do not comment on style, pacing or wording unless it changes the meaning.
 
 ## What you return
@@ -56,6 +58,6 @@ Reply with only a JSON object (no prose before or after):
 
 - `severity`: `error` (false or misleading), `warn` (imprecise, outdated or
   likely to confuse), `note` (optional improvement).
-- `cue` is a cue id from explainer.json, or `"quiz-<n>"` / `"sources"`.
+- `cue` is a cue id from explainer.json, or `"quiz-<n>"` / `"checkpoint-<chapter>"` / `"sources"`.
 - Keep `fix` under 160 characters and in spoken style so the lead can paste it.
 - An empty `issues` list is a valid answer. Do not invent problems.

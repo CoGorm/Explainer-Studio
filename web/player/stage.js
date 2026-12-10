@@ -3,7 +3,8 @@
 // from the player (CONTRACT section 5). Every error is reported to the player
 // as {type:"xp:error"} and never escapes.
 
-/** @typedef {{render(t:number):void, resize(w:number,h:number):void, destroy():void}} SceneHandle */
+/** @typedef {{render(t:number):void, renderTry(t:number, input:any):boolean, toStage(x:number, y:number):[number, number],
+ *   resize(w:number,h:number):void, destroy():void}} SceneHandle */
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("stage"));
 const slug = new URLSearchParams(location.search).get("slug") || "";
@@ -34,14 +35,64 @@ window.addEventListener("unhandledrejection", (e) => reportError(e.reason, "Unha
 /** @type {number|null} */ let lastT = null;
 let renderMs = 0, renderCount = 0;
 
+// "Try it" checkpoint (CONTRACT section 5): while active, the stage takes
+// pointer input and draws the chapter's tryIt frame at the paused t.
+let tryActive = false, tryDone = false;
+/** @type {{x:number|null,y:number|null,down:boolean,downX:number|null,downY:number|null,clicks:number,moved:number}} */
+let input = freshInput();
+function freshInput() { return { x: null, y: null, down: false, downX: null, downY: null, clicks: 0, moved: 0 }; }
+
 /** @param {number} t */
 function render(t) {
   lastT = t;
   if (!handle) { pendingT = t; return; }
   const t0 = performance.now();
-  try { handle.render(t); } catch (err) { reportError(err, "Render error: "); }
+  try {
+    if (tryActive) {
+      const done = handle.renderTry(t, input);
+      if (done && !tryDone) { tryDone = true; post({ type: "xp:try-done" }); }
+    } else {
+      handle.render(t);
+    }
+  } catch (err) { reportError(err, "Render error: "); }
   renderMs += performance.now() - t0;
   renderCount++;
+}
+
+/** @param {boolean} active @param {number} [t] */
+function setTry(active, t) {
+  tryActive = active;
+  tryDone = false;
+  input = freshInput();
+  canvas.style.cursor = active ? "crosshair" : "";
+  canvas.style.touchAction = active ? "none" : "";
+  if (typeof t === "number") render(t);
+  else if (lastT != null) render(lastT);
+}
+
+/** @param {PointerEvent} e @returns {[number, number]} */
+function stagePoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return handle ? handle.toStage(e.clientX - r.left, e.clientY - r.top) : [0, 0];
+}
+/** @param {PointerEvent} e */
+function onPointer(e) {
+  if (!tryActive || !handle || !e.isPrimary) return;
+  const [x, y] = stagePoint(e);
+  if (e.type === "pointerdown") {
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    input = { ...input, x, y, down: true, downX: x, downY: y };
+  } else if (e.type === "pointermove") {
+    const moved = input.down && input.x != null && input.y != null ? Math.hypot(x - input.x, y - input.y) : 0;
+    input = { ...input, x, y, moved: input.moved + moved };
+  } else if (input.down) { // pointerup / pointercancel
+    input = { ...input, x, y, down: false, clicks: input.clicks + (e.type === "pointerup" ? 1 : 0) };
+  } else return;
+  e.preventDefault();
+  if (lastT != null) render(lastT);
+}
+for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+  canvas.addEventListener(type, /** @type {EventListener} */ (onPointer));
 }
 
 async function load() {
@@ -87,6 +138,7 @@ window.addEventListener("message", (e) => {
   switch (m.type) {
     case "xp:init": init(m.manifest, m.timeline); break;
     case "xp:frame": if (typeof m.t === "number") render(m.t); break;
+    case "xp:try": setTry(!!m.active, typeof m.t === "number" ? m.t : undefined); break;
     case "xp:resize":
       if (!handle) break;
       try { handle.resize(m.w, m.h); } catch (err) { reportError(err, "Resize error: "); }

@@ -13,6 +13,7 @@
 //   "stats"       new frame-time sample (core.frameMs)
 //   "audio"       audio state changed (core.clock.audioState)
 //   "pause"       playback paused or ended (handy for persisting deep links)
+//   "checkpoint"  an end-of-chapter checkpoint opened, closed or was done (core.checkpoint)
 
 import { MasterClock } from "./clock.js";
 import { StageBridge } from "./bridge.js";
@@ -25,9 +26,9 @@ export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const PREFS_KEY = "xp.prefs";
 const posKey = (/** @type {string} */ slug) => `xp.pos.${slug}`;
 
-/** @returns {{volume:number, muted:boolean, captions:boolean, rate:number}} */
+/** @returns {{volume:number, muted:boolean, captions:boolean, rate:number, checkpoints:boolean}} */
 export function loadPrefs() {
-  const d = { volume: 1, muted: false, captions: true, rate: 1 };
+  const d = { volume: 1, muted: false, captions: true, rate: 1, checkpoints: true };
   try { return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") }; } catch { return d; }
 }
 /** @param {object} p */
@@ -86,6 +87,17 @@ export class PlayerCore extends EventTarget {
     this.chapterIndex = -1;
     this.cueIndex = -1;
 
+    // ---- End-of-chapter checkpoints (explainer.json chapters[].checkpoint) ----
+    /** @type {Map<string, any>} chapter id -> checkpoint */
+    this.checkpointDefs = new Map();
+    for (const c of manifest.chapters || []) if (c && c.checkpoint) this.checkpointDefs.set(c.id, c.checkpoint);
+    /** Viewer preference (saved). */
+    this.checkpointsOn = prefs.checkpoints !== false;
+    /** Set by the view: Studio turns checkpoints off while editing. */
+    this.checkpointsAllowed = true;
+    /** The open checkpoint, if any. @type {{chapter:string, title:string, def:any, at:number, end:number, done:boolean}|null} */
+    this.checkpoint = null;
+
     const base = `/p/${encodeURIComponent(slug)}/`;
     this.clock = new MasterClock({
       duration: this.timeline.duration,
@@ -103,6 +115,7 @@ export class PlayerCore extends EventTarget {
     this.bridge.addEventListener("ready", () => {
       this.stageError = null;
       this.bridge.init(this.manifest, this.timeline);
+      if (this.checkpoint && this.checkpoint.def.kind === "try") this.bridge.tryMode(true, this.checkpoint.at);
       this._dirty = true;
       this._emit("stage");
     });
@@ -119,6 +132,9 @@ export class PlayerCore extends EventTarget {
       this._emit("stats");
     });
     this.bridge.addEventListener("resize", () => { this._dirty = true; });
+    this.bridge.addEventListener("try-done", () => {
+      if (this.checkpoint && !this.checkpoint.done) { this.checkpoint.done = true; this._emit("checkpoint"); }
+    });
 
     this._dirty = true;
     this._lastSave = 0;
@@ -146,7 +162,9 @@ export class PlayerCore extends EventTarget {
   _loop() {
     if (this._destroyed) return;
     const wasPlaying = this.clock.playing;
-    const t = this.clock.tick();
+    const prevT = this.clock.t;
+    let t = this.clock.tick();
+    if (wasPlaying && this._checkCrossing(prevT, t)) t = this.clock.t;
     if (wasPlaying || this._dirty) {
       this.bridge.frame(t, this.clock.playing, this.clock.rate);
       this._dirty = false;
@@ -165,6 +183,72 @@ export class PlayerCore extends EventTarget {
     if (qi !== this.cueIndex) { this.cueIndex = qi; this._emit("cue"); }
   }
 
+  /** Are checkpoints shown right now? */
+  get checkpointsActive() { return this.checkpointsOn && this.checkpointsAllowed && this.checkpointDefs.size > 0; }
+
+  /**
+   * Playback ran from prevT to t: open the checkpoint of a chapter whose end it crossed.
+   * Only natural playback counts (seeks never open one).
+   * @param {number} prevT @param {number} t @returns {boolean} opened
+   */
+  _checkCrossing(prevT, t) {
+    if (this.checkpoint || !this.checkpointsActive || !(t > prevT)) return false;
+    for (const ch of this.chapters) {
+      const def = this.checkpointDefs.get(ch.id);
+      if (def && prevT < ch.end && ch.end <= t + 1e-6 && prevT >= ch.start) { this._openCheckpoint(ch, def); return true; }
+    }
+    return false;
+  }
+
+  /** @param {{id:string, title:string, start:number, end:number}} ch @param {any} def */
+  _openCheckpoint(ch, def) {
+    // Hold on the chapter's last frame ([start, end) contains end - 1 ms).
+    const at = Math.max(ch.start, ch.end - 0.001);
+    this.clock.pause();
+    this.clock.seek(at);
+    this.checkpoint = { chapter: ch.id, title: ch.title, def, at, end: ch.end, done: false };
+    if (def.kind === "try") this.bridge.tryMode(true, at);
+    this._dirty = true;
+    this._updateIndices(at);
+    this._emit("checkpoint");
+    this._emit("state");
+  }
+
+  /** Close the open checkpoint without moving. */
+  _closeCheckpoint() {
+    const cp = this.checkpoint;
+    if (!cp) return null;
+    this.checkpoint = null;
+    if (cp.def.kind === "try") this.bridge.tryMode(false);
+    this._dirty = true;
+    this._emit("checkpoint");
+    return cp;
+  }
+
+  /** Close the open checkpoint and play on from the chapter's end. */
+  continueCheckpoint() {
+    const cp = this._closeCheckpoint();
+    if (!cp) return;
+    this.clock.seek(cp.end);
+    this._updateIndices(this.clock.t);
+    if (cp.end < this.duration) this.clock.play();
+    else { this._persist(); this._emit("pause"); }
+    this._emit("tick");
+  }
+
+  /** Turn checkpoints on or off (saved). @param {boolean} on */
+  setCheckpoints(on) {
+    this.checkpointsOn = on;
+    this.prefs.checkpoints = on; savePrefs(this.prefs);
+    if (!this.checkpointsActive) this._closeCheckpoint();
+    this._emit("state");
+  }
+  /** Studio turns checkpoints off while editing. @param {boolean} allowed */
+  setCheckpointsAllowed(allowed) {
+    this.checkpointsAllowed = allowed;
+    if (!this.checkpointsActive) this._closeCheckpoint();
+  }
+
   _persist() {
     this._lastSave = performance.now();
     const t = this.t;
@@ -172,7 +256,10 @@ export class PlayerCore extends EventTarget {
     savePosition(this.slug, end ? 0 : t, end ? null : (this.chapters[this.chapterIndex]?.id ?? null));
   }
 
-  play() { this.clock.play(); }
+  play() {
+    if (this.checkpoint) { this.continueCheckpoint(); return; }
+    this.clock.play();
+  }
   pause() {
     if (!this.clock.playing) return;
     this.clock.pause();
@@ -183,6 +270,7 @@ export class PlayerCore extends EventTarget {
 
   /** @param {number} t */
   seek(t) {
+    this._closeCheckpoint();
     this.clock.seek(t);
     this._dirty = true;
     this._updateIndices(this.clock.t);

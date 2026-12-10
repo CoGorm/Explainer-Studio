@@ -105,3 +105,34 @@ test("defineChapter / defineScene validate input", () => {
   assert.throws(() => defineScene({ chapters: [c, c] }), /twice/);
   assert.throws(() => defineScene({}), /chapters/);
 });
+
+test("tryIt: renderTry draws the interactive frame, reports done, and maps pointer coordinates", () => {
+  const log = [];
+  const a = defineChapter({
+    id: "a",
+    render(t) { log.push(["render", t]); },
+    tryIt: {
+      render(t, ctx, input) { log.push(["try", t, ctx.chapter.id, input.x, input.clicks]); },
+      done(input) { return input.clicks >= 2; },
+    },
+  });
+  const b = defineChapter({ id: "b", render(t) { log.push(["render-b", t]); } });
+  const canvas = fakeCanvas(640, 720); // letterboxed: scale 0.5, oy = 180
+  const m = mount(defineScene({ chapters: [a, b] }), { canvas, manifest, timeline, dpr: 1 });
+  assert.equal(m.hasTry(3.99), true);
+  assert.equal(m.hasTry(5), false);
+  assert.equal(m.renderTry(3.99, {}), false);
+  assert.deepEqual(log.at(-1), ["try", 3.99, "a", null, 0]);
+  assert.equal(m.renderTry(3.99, { x: 100, clicks: 2 }), true);
+  // A chapter without tryIt falls back to render and is never done.
+  assert.equal(m.renderTry(5, { clicks: 9 }), false);
+  assert.deepEqual(log.at(-1), ["render-b", 5]);
+  // Resize re-renders the last frame with its input.
+  m.renderTry(3.99, { x: 7 });
+  m.resize(640, 720);
+  assert.deepEqual(log.at(-1), ["try", 3.99, "a", 7, 0]);
+  assert.deepEqual(m.toStage(320, 360), [640, 360]);
+  assert.deepEqual(m.toStage(0, 180), [0, 0]);
+  assert.throws(() => defineChapter({ id: "x", render() {}, tryIt: {} }), /tryIt needs a render/);
+  assert.throws(() => defineChapter({ id: "x", render() {}, tryIt: { render() {}, done: 1 } }), /tryIt.done/);
+});

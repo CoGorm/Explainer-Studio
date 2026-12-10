@@ -41,7 +41,18 @@
           "text": "But numbering only works if both sides first agree where the counting starts. That agreement is the three-way handshake.",
           "visual": "Question tags 'my first number?' pop above both hosts, then a pill 'three-way handshake' appears in the middle."
         }
-      ]
+      ],
+      "checkpoint": {
+        "kind": "quiz",
+        "prompt": "Why does TCP number every byte it sends?",
+        "choices": [
+          "So the receiver can reorder data and acknowledge what arrived",
+          "So routers can pick the fastest path",
+          "Because IP refuses packets without a number"
+        ],
+        "answer": 0,
+        "explain": "IP may lose, duplicate or reorder packets; byte numbers let the receiver rebuild the stream and say what it got."
+      }
     },
     {
       "id": "handshake",
@@ -74,7 +85,19 @@
           "minDur": 5,
           "visual": "Data packets flow in both directions below the handshake; both host boxes get a green outline."
         }
-      ]
+      ],
+      "checkpoint": {
+        "kind": "quiz",
+        "prompt": "The client's SYN carries seq=1000. What acknowledgement number does the server send back?",
+        "choices": [
+          "1000",
+          "1001",
+          "5000",
+          "5001"
+        ],
+        "answer": 1,
+        "explain": "The SYN flag uses up one sequence number, so the server expects byte 1000 + 1 next."
+      }
     },
     {
       "id": "why-three",
@@ -106,7 +129,13 @@
           "text": "And because starting numbers are hard to guess, an attacker cannot easily forge segments that the other side will accept.",
           "visual": "A number line of the 32-bit sequence space (0 to about 4.3 billion) with the real starting number as one dot among many faint guesses."
         }
-      ]
+      ],
+      "checkpoint": {
+        "kind": "try",
+        "prompt": "Fold the four steps into three packets: drag step 3 (the server's SYN) onto step 2 (its ACK).",
+        "hint": "Both steps travel from the server to the client, so they can share one segment.",
+        "explain": "The server's ACK and its own SYN ride together as one SYN-ACK, so four steps need only three packets."
+      }
     },
     {
       "id": "teardown",
@@ -139,7 +168,18 @@
           "minDur": 6,
           "visual": "The diagram dims; three summary cards appear: Open 3 segments, Transfer reliable byte stream, Close usually 4 segments."
         }
-      ]
+      ],
+      "checkpoint": {
+        "kind": "quiz",
+        "prompt": "After the client's FIN is acknowledged, what can the server still do?",
+        "choices": [
+          "Nothing: the connection is closed",
+          "Keep sending data until it sends its own FIN",
+          "Only reset the connection with RST"
+        ],
+        "answer": 1,
+        "explain": "FIN closes one direction only. The connection is half-closed until the server sends its own FIN."
+      }
     }
   ],
   "quiz": [
