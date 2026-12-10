@@ -181,8 +181,11 @@ impl Jobs {
         self.inner.store.state_dir().join("jobs").join(format!("{id}.log"))
     }
 
-    /// Validate a request and queue it.
-    pub fn submit(&self, kind: &str, params: Value) -> Result<Job, JobError> {
+    /// Validate a request and queue it. Returns the job and whether it was already queued:
+    /// a notes-only revise (`useNotes`, no `instructions`) for the same package and scope joins
+    /// an identical queued job instead of queueing a second one, because the revise prompt is
+    /// built from the open notes when the job starts.
+    pub fn submit(&self, kind: &str, params: Value) -> Result<(Job, bool), JobError> {
         let store = &self.inner.store;
         let params = if params.is_null() { json!({}) } else { params };
         if !params.is_object() {
@@ -252,6 +255,16 @@ impl Jobs {
             }
             other => return Err(JobError::Bad(format!("unknown job kind '{other}' (expected gen, build, revise or publish)"))),
         };
+        if kind == "revise" && norm["useNotes"] == json!(true) && norm.get("instructions").is_none() {
+            let existing = self
+                .lock()
+                .iter()
+                .find(|j| j.state == JobState::Queued && j.kind == "revise" && j.params == norm)
+                .cloned();
+            if let Some(j) = existing {
+                return Ok((j, true));
+            }
+        }
         let job = Job {
             id: short_id("j"),
             kind: kind.to_string(),
@@ -271,7 +284,7 @@ impl Jobs {
         self.changed(&job);
         self.ensure_worker();
         self.inner.wake.notify_one();
-        Ok(job)
+        Ok((job, false))
     }
 
     /// Cancel: a queued job is taken off the queue, a running one is terminated.
@@ -527,15 +540,12 @@ impl Jobs {
                 .collect();
             if !picked.is_empty() {
                 prompt.push_str("\n\nReview notes from the player (t = seconds into the video):\n");
+                if picked.iter().any(|n| n.x.is_some()) {
+                    prompt.push_str("(x, y = the point the viewer clicked on the 1280 x 720 stage)\n");
+                }
                 for n in &picked {
-                    let mut loc = format!("t={:.1}", n.t);
-                    if let Some(c) = &n.chapter {
-                        loc.push_str(&format!(", chapter {c}"));
-                    }
-                    if let Some(c) = &n.cue {
-                        loc.push_str(&format!(", cue {c}"));
-                    }
-                    prompt.push_str(&format!("- [{}] ({loc}) {}\n", n.id, n.text.replace('\n', " ")));
+                    prompt.push_str(&n.prompt_line());
+                    prompt.push('\n');
                     ctx.note_ids.push(n.id.clone());
                 }
                 ctx.note_dirs.push(dir);

@@ -235,9 +235,9 @@ export class PackageSession extends EventTarget {
     this.notes.sort((a, b) => a.t - b.t);
     if (this._alive) this._emit("notes");
   }
-  /** @param {number} t @param {string} text */
-  async addNote(t, text) {
-    const n = await addNote(this.slug, t, text);
+  /** @param {number} t @param {string} text @param {{x:number, y:number}|null} [pos] */
+  async addNote(t, text, pos = null) {
+    const n = await addNote(this.slug, t, text, pos);
     if (n && n.id && !this.notes.some((x) => x.id === n.id)) { this.notes.push(n); this.notes.sort((a, b) => a.t - b.t); }
     this._emit("notes");
     return n;

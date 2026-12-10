@@ -29,6 +29,12 @@ feedback. The arguments may also carry, as the GUI sends them:
   Treat each line as one feedback note; its cue and chapter are already
   located. The GUI marks them resolved when the run succeeds, so address
   every one (or say in your final message why not).
+- a note may end its location with `at x=<px> y=<px>`: the viewer paused
+  and clicked that point of the 1280 x 720 stage (Studio's click-to-revise).
+  "This", "here" or "this arrow" in the note means whatever the chapter
+  draws at that point at time `t`. Find it in `scene/ch-<id>.js` (the
+  element whose drawn position at that cue covers or is nearest to the
+  point) and name it in the animator's fix item, with the coordinates.
 
 If the arguments carry no notes block, also read unresolved notes from the
 package's `notes.json` (`{"notes":[{"id","t","cue","chapter","text","resolved"}]}`)
@@ -53,6 +59,15 @@ fixed / chapters to fix, `Checking the package`, `Reviewing`,
 `--message "Chapter 3 failed a check, fixing it"`. Start now with
 `xp progress <slug> "Reading the notes"`.
 
+**Chapter fix (fast path).** When the arguments carry a chapter scope and
+every note is about what is on screen (no wording, pacing, facts or voice),
+this is a targeted visual fix: skip step 3 and the review round in step 5, spawn
+only that chapter's animator in step 4, validate with
+`xp validate <slug> --chapter <id> --json` and then the whole package, and in
+step 6 skip `xp build` (the narration and timeline did not change), so only
+`xp validate` and `xp publish <slug> --force` run. If a note does need the
+script, take the normal path for that note only.
+
 ## 2. Route each note
 
 Read `explainer.json`, `timeline.json` and `scene/shared.js`. For each note,
@@ -62,7 +77,7 @@ decide the owner and write it as a concrete fix item:
 |---|---|---|
 | wording, pacing, a missing step, pronunciation, a fact | lead (script) | cue ids in the note, or quote search in `text` |
 | a time ("at 1:42") | look up the cue in `timeline.json` whose `[start, end)` contains it | then route by content |
-| what is on screen in one chapter | that chapter's animator | the cue's `chapter` |
+| what is on screen in one chapter | that chapter's animator | the cue's `chapter`; `at x= y=` points at the element |
 | a recurring object, colours, layout across chapters | lead (`shared.js`), then animators of affected chapters | |
 | a fact you are unsure about | `fact-checker` first | |
 

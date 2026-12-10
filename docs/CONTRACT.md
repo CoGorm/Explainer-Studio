@@ -249,14 +249,17 @@ Folder paths use `/`, are created implicitly by assignment, and empty folders pe
 Any change broadcasts `event: library`.
 
 ### Notes (review feedback)
-Stored per package at `<pkg>/notes.json` = `{"version":1,"notes":[{"id":"n-<8 hex>","t":160.2,"cue":"hs-4","chapter":"handshake","text":"Arrow label is too small","created":<unix secs>,"resolved":false}]}`.
+Stored per package at `<pkg>/notes.json` = `{"version":1,"notes":[{"id":"n-<8 hex>","t":160.2,"cue":"hs-4","chapter":"handshake","text":"Arrow label is too small","created":<unix secs>,"resolved":false,"x":806.4,"y":335}]}`.
+`x`/`y` are optional: the point on the frame the note refers to, in logical stage pixels
+(1280 x 720, origin top left, as scene runtime v1 draws). Studio's click-to-revise sets them; notes
+without a position leave both keys out.
 `notes.json` is not part of the authored package: `xp publish` keeps the library copy's notes
 when replacing a package, `xp pack` leaves it out.
 
 | Route | Body / returns |
 |---|---|
 | `GET /api/p/<slug>/notes` | `{"notes":[...]}` (sorted by t) |
-| `POST /api/p/<slug>/notes` | `{"t":160.2,"text":"..."}` (server fills cue/chapter from timeline.json, else estimated timing) -> the note |
+| `POST /api/p/<slug>/notes` | `{"t":160.2,"text":"...","x"?:806.4,"y"?:335}` (server fills cue/chapter from timeline.json, else estimated timing; `x`/`y` both or neither, inside the stage, rounded to 0.1, else 400) -> the note |
 | `PATCH /api/p/<slug>/notes/<id>` | `{"text"?:..., "resolved"?:bool}` -> the note |
 | `DELETE /api/p/<slug>/notes/<id>` | 204 |
 
@@ -280,7 +283,7 @@ repo root (`Locations.root`), with the same env as the server. State persists in
 |---|---|
 | `gen` | `xp gen "<topic>" --quality <q>` (which runs `claude -p "/explainer ..."`). Params `{topic, quality: "draft"\|"standard"\|"best", folder?}`; `folder` is assigned to the new slug when the job finishes (slug read from the log's `slug:` line or the newest workspace package). |
 | `build` | `xp build <slug> [--draft]`. Params `{slug, draft?: bool}` ("Redo voice"). |
-| `revise` | `claude -p "/explainer-revise <slug> <instructions>" --permission-mode acceptEdits --allowedTools <same list as xp gen> --output-format stream-json --verbose` (never `--bare`). Params `{slug, chapter?, cue?, instructions?, useNotes?: bool}`; with `useNotes`, unresolved notes for that chapter (or all) are put into the prompt and marked resolved when the job succeeds ("Revise chapter with notes", "Redo visual"). |
+| `revise` | `claude -p "/explainer-revise <slug> <instructions>" --permission-mode acceptEdits --allowedTools <same list as xp gen> --output-format stream-json --verbose` (never `--bare`). Params `{slug, chapter?, cue?, instructions?, useNotes?: bool}`; with `useNotes`, unresolved notes for that chapter (or all) are put into the prompt and marked resolved when the job succeeds ("Revise chapter with notes", "Redo visual", Studio's "Save and fix chapter"). A notes-only revise (`useNotes` true, no `instructions`) whose normalized params equal those of a job that is still queued joins that job: `POST /api/jobs` answers 200 with the queued job instead of 201 with a new one (the prompt is built from the open notes when the job starts, so new notes ride along). |
 | `publish` | `xp publish <slug>`. Params `{slug}`. |
 
 Job object: `{"id":"j-<8 hex>","kind":"gen","params":{...},"slug":"..."|null,"title":"How a CPU cache works","state":"queued"|"running"|"done"|"failed"|"cancelled","stage":"Animating chapters 3 to 6"|null,"progress":{"done":2,"total":7}|null,"message":"Chapter 6 failed a check, fixing it"|null,"created":..., "started":...|null, "finished":...|null, "exitCode":...|null}`.
@@ -327,7 +330,9 @@ Stored in `~/.config/explainers/gui.json`. (The GUI also mirrors theme to localS
   them), not raw stream-json. The revise prompt is
   `/explainer-revise <slug> [(scope: chapter <id>[, cue <id>])] [<instructions>]`, followed with
   `useNotes` by a block `Review notes from the player (t = seconds into the video):` and one line
-  per note: `- [<id>] (t=<s>, chapter <id>, cue <id>) <text>`.
+  per note: `- [<id>] (t=<s>, chapter <id>, cue <id>[, at x=<px> y=<px>]) <text>`. When any picked
+  note has a position, the block's first line after the heading is
+  `(x, y = the point the viewer clicked on the 1280 x 720 stage)`.
   `XP-PROGRESS` fields are all optional; a line with `stage` replaces stage, progress and message;
   a line without `stage` only updates the fields it has.
 - Settings: unknown keys are stored and returned unchanged; invalid `theme`/`defaultQuality` -> 400.

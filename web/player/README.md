@@ -11,7 +11,7 @@ talks to the App API v2 (CONTRACT section 9) for folders, notes, editing, jobs a
 |---|---|---|
 | `#/` | Dashboard (`views/dashboard.js`) | Home: library tree with folders, Generate box, Continue watching, explainer grid for the selected folder, "Being made" jobs. |
 | `#/w/<slug>` | Workspace (`views/workspace.js`) | The normal three-panel view: library tree, stage + transport + chapter strip, Transcript / Notes. |
-| `#/s/<slug>` | Studio (`views/studio.js`) | Full editing: outline, stage preview with "Loop this cue", cue inspector, bottom timeline (Chapters / Cues / Voice / Notes). |
+| `#/s/<slug>` | Studio (`views/studio.js`) | Full editing: outline, stage preview with "Loop this cue" and click-to-revise pins, cue inspector, bottom timeline (Chapters / Cues / Voice / Notes). |
 | `#/t/<slug>` | Theatre (`views/theatre.js`) | Cinema watching: always dark, stage centred, caption, controls that fade when idle. |
 | `#/play/<slug>` | Workspace | Alias kept for `xp gui <slug>`. |
 
@@ -42,6 +42,7 @@ package with unsaved Studio changes asks first.
 | `ui/transport.js` | Play button, previous/next cue, segmented chapter progress bar (`segBar`, drag to seek), time, speed, volume. | yes |
 | `ui/transcript.js` | Transcript: cues by chapter, current cue highlighted and kept in view, click to seek. | yes |
 | `ui/notes.js` | Notes list (seek, resolve, delete) and "Add a note at <time>" box. | yes |
+| `ui/pins.js` | Studio's click-to-revise layer over the stage: pin mode (P), a note form at the clicked point (time + 1280 x 720 stage position), "Save and fix chapter" (queues a chapter-scoped notes revise), and numbered markers for pinned notes near the playhead. | yes |
 | `ui/jobs.js`, `ui/log-drawer.js` | Job cards (running, queued, finished), jobs drawer, and the log drawer that streams `GET /api/jobs/<id>/log?from=`. | yes |
 | `ui/keys.js` | Keyboard shortcuts for the package views and the `?` help. | help overlay |
 | `ui/overlay.js` | Text prompt dialog, context menu, drawer, app toast. | yes |

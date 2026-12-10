@@ -7,7 +7,8 @@
  *            duration:number|null, chapters:number, updated:number,
  *            source:"library"|"workspace", folder?:string, jobs?:number}} LibraryEntry
  * @typedef {{id:string, t:number, cue:string|null, chapter:string|null, text:string,
- *            created:number, resolved:boolean}} Note
+ *            created:number, resolved:boolean, x?:number, y?:number}} Note
+ *   (x, y: the point clicked on the 1280 x 720 logical stage, for notes pinned in Studio)
  * @typedef {{id:string, kind:"gen"|"build"|"revise"|"publish", params:any, slug:string|null,
  *            title:string|null, state:"queued"|"running"|"done"|"failed"|"cancelled",
  *            stage:string|null, progress:{done:number,total:number}|null, message:string|null,
@@ -82,8 +83,13 @@ export async function fetchNotes(slug) {
   const d = await req("GET", `/api/p/${enc(slug)}/notes`);
   return (d && d.notes) || [];
 }
-/** @param {string} slug @param {number} t @param {string} text @returns {Promise<Note>} */
-export const addNote = (slug, t, text) => req("POST", `/api/p/${enc(slug)}/notes`, { t: Math.round(t * 1000) / 1000, text });
+/**
+ * @param {string} slug @param {number} t @param {string} text
+ * @param {{x:number, y:number}|null} [pos] point on the 1280 x 720 stage
+ * @returns {Promise<Note>}
+ */
+export const addNote = (slug, t, text, pos = null) =>
+  req("POST", `/api/p/${enc(slug)}/notes`, { t: Math.round(t * 1000) / 1000, text, ...(pos ? { x: pos.x, y: pos.y } : {}) });
 /** @param {string} slug @param {string} id @param {{text?:string, resolved?:boolean}} patch @returns {Promise<Note>} */
 export const patchNote = (slug, id, patch) => req("PATCH", `/api/p/${enc(slug)}/notes/${enc(id)}`, patch);
 /** @param {string} slug @param {string} id */
