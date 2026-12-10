@@ -11,6 +11,11 @@ Four views from the "Explainer Studio screens" design, dark and light (Theatre a
 Dashboard (home: library folders, Generate box, continue watching, jobs being made), Workspace
 (three panels: library, stage + transport, transcript and notes), Studio (outline, cue inspector,
 save, checks, redo voice/visual, revise with notes, publish, timeline lanes) and Theatre (cinema).
+Studio has click-to-revise: press P (or "Pin a note"), click a spot on the paused frame and type a
+note; it is saved with time, chapter, cue and stage position. "Save and fix chapter" queues a revise
+job scoped to that chapter (joining one already queued), and `/explainer-revise` takes a fast path
+that redoes only that chapter's animation with no voice rebuild. Checked in headless Chrome with a
+fake `claude`; not yet run against a real Claude Code revise.
 The whole flow runs from the GUI through the App API v2 (docs/CONTRACT.md section 9): generate,
 build, revise and publish run as queued jobs with live progress. Checked in headless Chrome against
 the real server, with fake `claude`/TTS commands standing in for the jobs.

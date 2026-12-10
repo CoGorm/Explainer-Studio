@@ -1,6 +1,6 @@
 // Studio: full editing. Outline (chapters and cues) | stage preview with
-// "Loop this cue" | cue inspector (narration, say, timing, visual note, redo
-// voice / visual, notes, revise with notes) and a bottom timeline with
+// "Loop this cue" and click-to-revise pins (ui/pins.js) | cue inspector
+// (narration, say, timing, visual note, redo voice / visual, notes, revise with notes) and a bottom timeline with
 // Chapters / Cues / Voice / Notes lanes. Edits go to a draft of
 // explainer.json kept on the session (it survives mode switches) and are saved
 // with PUT /api/p/<slug>/manifest.
@@ -13,6 +13,7 @@ import { fmtTime } from "../timeline.js";
 import { buildShell } from "../ui/shell.js";
 import { playButton, stepButtons, timeReadout, fmtPrecise } from "../ui/transport.js";
 import { noteItem } from "../ui/notes.js";
+import { pinLayer } from "../ui/pins.js";
 import { runningCard, queuedCard } from "../ui/jobs.js";
 import { bindKeys } from "../ui/keys.js";
 import { askText, toast, openDrawer } from "../ui/overlay.js";
@@ -146,9 +147,17 @@ export function mountStudio(root, s, _ctx) {
   // ---- Centre: stage + transport ----
   const stageSlot = h("div", { class: "stage-slot st-stage" });
   const loopBox = /** @type {HTMLInputElement} */ (h("input", { type: "checkbox", onchange: () => { loop = loopBox.checked; } }));
+  const pinBtn = h("button", { class: "btn btn--sm pinbtn", type: "button", "aria-pressed": "false",
+    title: "Pause, click a spot on the frame and say what should change (P)", onclick: () => pins.toggle() },
+    h("span", { html: icon("pin", 14) }), "Pin a note");
+  const pins = pinLayer(s, cleanup, {
+    onFix: (chapter) => reviseWithNotes(chapter),
+    onModeChange: (on) => pinBtn.setAttribute("aria-pressed", String(on)),
+  });
+  stageSlot.append(pins.el);
   const transport = h("div", { class: "transport transport--studio" },
     playButton(s, cleanup, "ib--play-sm"), ...stepButtons(s, 15), timeReadout(s, cleanup, { precise: true }),
-    h("label", { class: "loop" }, loopBox, "Loop this cue"));
+    h("label", { class: "loop" }, loopBox, "Loop this cue"), pinBtn);
   const centre = h("main", { class: "st-main" }, stageSlot, transport);
 
   // ---- Inspector ----
@@ -324,12 +333,16 @@ export function mountStudio(root, s, _ctx) {
       return false;
     }
   }
-  /** @param {string} kind @param {any} params @param {string} msg */
-  async function startJob(kind, params, msg) {
+  /** @param {string} kind @param {any} params @param {string} msg @param {string} [joinedMsg] shown when the server joined an already queued job */
+  async function startJob(kind, params, msg, joinedMsg) {
+    // The server answers with an already queued job when it joins one; the job event for a new
+    // job can arrive before the response, so look at what was queued before asking.
+    const queuedBefore = new Set([...store.jobs.values()].filter((x) => x.state === "queued").map((x) => x.id));
     try {
       const j = await createJob(/** @type {any} */ (kind), params);
+      const joined = !!(j && j.id && queuedBefore.has(j.id));
       if (j && j.id) { store.jobs.set(j.id, j); store.dispatchEvent(new CustomEvent("jobs")); }
-      toast(msg);
+      toast(joined && joinedMsg ? joinedMsg : msg);
     } catch (e) { toast(`Could not start: ${/** @type {Error} */ (e).message}`, { error: true }); }
   }
   async function redoVoice() {
@@ -346,7 +359,9 @@ export function mountStudio(root, s, _ctx) {
   async function reviseWithNotes(chapter) {
     if (!chapter) return;
     if (!(await save())) return;
-    startJob("revise", { slug: s.slug, chapter, useNotes: true }, "Asked Claude to revise the chapter with its notes.");
+    const title = s.chapterTitle(chapter) || chapter;
+    startJob("revise", { slug: s.slug, chapter, useNotes: true }, `Asked Claude to fix “${title}” with its open notes. Only this chapter is redone.`,
+      `Added to the fix already queued for “${title}”.`);
   }
   async function publish() {
     if (!(await save())) return;
@@ -535,6 +550,7 @@ export function mountStudio(root, s, _ctx) {
     () => document.removeEventListener("keydown", onSaveKey),
     bindKeys(s, {
       onNote: () => quickNote(),
+      extra: (e) => { if (e.key === "p" || e.key === "P") { pins.toggle(); return true; } return false; },
       onEscape: () => { /** @type {HTMLElement|null} */ (document.activeElement)?.blur?.(); },
     }),
   );

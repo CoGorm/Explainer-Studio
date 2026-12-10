@@ -15,6 +15,7 @@ export const SHORTCUTS = [
   ["C", "Captions (Theatre)"],
   ["F", "Fullscreen"],
   ["N", "Add a note at the current time"],
+  ["P", "Pin a note to a spot on the frame (Studio)"],
   ["D", "Frame-time readout"],
   ["Esc", "Back"],
   ["?", "This help"],

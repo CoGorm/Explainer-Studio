@@ -11,7 +11,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
-use xp_core::notes::{locate, timeline_or_estimate, Note, NotesFile};
+use xp_core::notes::{locate, timeline_or_estimate, Note, NotesFile, STAGE_H, STAGE_W};
 use xp_core::util::{now_secs, short_id, write_atomic, write_json_atomic};
 use xp_core::{Package, MANIFEST_FILE};
 
@@ -151,6 +151,10 @@ pub(crate) async fn set_package_folder(
 struct NewNote {
     t: f64,
     text: String,
+    #[serde(default)]
+    x: Option<f64>,
+    #[serde(default)]
+    y: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -186,6 +190,14 @@ pub(crate) async fn add_note(
         if !b.t.is_finite() || b.t < 0.0 {
             return Err(ApiError::bad("t must be a non-negative number of seconds"));
         }
+        let pos = match (b.x, b.y) {
+            (None, None) => None,
+            (Some(x), Some(y)) if (0.0..=STAGE_W).contains(&x) && (0.0..=STAGE_H).contains(&y) => {
+                Some(((x * 10.0).round() / 10.0, (y * 10.0).round() / 10.0))
+            }
+            (Some(_), Some(_)) => return Err(ApiError::bad("x and y must be inside the 1280 x 720 stage")),
+            _ => return Err(ApiError::bad("give both x and y, or neither")),
+        };
         let pkg = Package::load(&dir).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("{e:#}")))?;
         let (cue, chapter) = locate(&timeline_or_estimate(&pkg), b.t);
         let note = Note {
@@ -196,6 +208,8 @@ pub(crate) async fn add_note(
             text,
             created: now_secs(),
             resolved: false,
+            x: pos.map(|p| p.0),
+            y: pos.map(|p| p.1),
         };
         let n = note.clone();
         store.with_notes(&dir, move |f| {
@@ -428,10 +442,11 @@ pub(crate) async fn create_job(State(s): State<AppState>, body: axum::body::Byte
     })
     .await;
     match res {
-        Ok(Ok(job)) => {
+        Ok(Ok((job, joined))) => {
             // The worker needs the runtime; submit() runs on a blocking thread.
             jobs.ensure_worker();
-            (StatusCode::CREATED, Json(job)).into_response()
+            let status = if joined { StatusCode::OK } else { StatusCode::CREATED };
+            (status, Json(job)).into_response()
         }
         Ok(Err(e)) => e.into_response(),
         Err(e) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),

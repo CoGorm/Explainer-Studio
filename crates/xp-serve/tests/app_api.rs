@@ -492,3 +492,45 @@ async fn sse_carries_notes_and_job_events() {
     let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
     assert!(text.contains("event: job") && text.contains(r#""id":"j-1""#), "{text}");
 }
+
+#[tokio::test]
+async fn pinned_notes_and_joined_chapter_revise() {
+    let f = fixture();
+    let a = &f.app;
+    // A note pinned to a point on the frame keeps its stage position.
+    let (s, n, t) = call(a, "POST", "/api/p/demo/notes", Some(json!({"t": 12, "text": "Label this arrow", "x": 806.44, "y": 335})), &[]).await;
+    assert_eq!(s, StatusCode::CREATED, "{t}");
+    assert_eq!((n["x"].as_f64(), n["y"].as_f64()), (Some(806.4), Some(335.0)));
+    assert_eq!(n["chapter"], "a");
+    // Notes without a position leave x/y out.
+    let (_, plain, _) = call(a, "POST", "/api/p/demo/notes", Some(json!({"t": 15, "text": "Slower here"})), &[]).await;
+    assert!(plain.get("x").is_none(), "{plain}");
+    for body in [
+        json!({"t": 1, "text": "x", "x": 10}),
+        json!({"t": 1, "text": "x", "x": -1, "y": 10}),
+        json!({"t": 1, "text": "x", "x": 10, "y": 721}),
+    ] {
+        assert_eq!(call(a, "POST", "/api/p/demo/notes", Some(body.clone()), &[]).await.0, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    // Hold the queue with a slow job, then ask twice for the same chapter fix: one job.
+    let slow = submit(a, json!({"kind":"build","params":{"slug":"demo","draft":true}})).await;
+    let r1 = submit(a, json!({"kind":"revise","params":{"slug":"demo","chapter":"a","useNotes":true}})).await;
+    let (s, r2, _) = call(a, "POST", "/api/jobs", Some(json!({"kind":"revise","params":{"slug":"demo","chapter":"a","useNotes":true}})), &[]).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(r2["id"], r1["id"]);
+    // Another chapter, or explicit instructions, queue their own job.
+    let other = submit(a, json!({"kind":"revise","params":{"slug":"demo","chapter":"b","useNotes":true,"instructions":"x"}})).await;
+    assert_ne!(other["id"], r1["id"]);
+    call(a, "POST", &format!("/api/jobs/{}/cancel", other["id"].as_str().unwrap()), None, &[]).await;
+    call(a, "POST", &format!("/api/jobs/{}/cancel", slow["id"].as_str().unwrap()), None, &[]).await;
+
+    let r = wait_job(a, r1["id"].as_str().unwrap(), finished).await;
+    assert_eq!(r["state"], "done", "{r}");
+    let prompt = std::fs::read_to_string(f.tmp.path().join("bin/prompt.txt")).unwrap();
+    assert!(prompt.starts_with("/explainer-revise demo (scope: chapter a)\n"), "{prompt}");
+    assert!(prompt.contains("1280 x 720 stage"), "{prompt}");
+    let id = n["id"].as_str().unwrap();
+    assert!(prompt.contains(&format!("- [{id}] (t=12.0, chapter a, cue a-2, at x=806 y=335) Label this arrow")), "{prompt}");
+    assert!(prompt.contains("Slower here"), "{prompt}");
+}
