@@ -1,0 +1,11 @@
+# Kokoro 82M (ONNX, CPU). Draft and fallback engine.
+name = "kokoro"
+protocol = 1
+default_voice = "af_heart"
+sample_rate = 24000
+backends = ["cpu"]
+
+[backend.cpu]
+runtime = "onnx"
+dtype = "fp32"
+env = { OMP_NUM_THREADS = "8" }

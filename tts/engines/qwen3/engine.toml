@@ -1,0 +1,29 @@
+# Qwen3-TTS 1.7B: primary candidate (Phase 0 bake-off pending). UNTESTED on real hardware.
+name = "qwen3"
+protocol = 1
+default_voice = "Ryan"
+sample_rate = 24000
+backends = ["rocm", "cuda", "vulkan", "cpu"]   # preference order
+
+[backend.rocm]
+runtime = "torch"
+extra = "rocm"        # torch wheels from download.pytorch.org/whl/rocm7.x
+dtype = "bf16"
+# RDNA4 (gfx1201) is an official ROCm 7.2 target: no HSA_OVERRIDE_GFX_VERSION needed.
+env = { MIOPEN_FIND_MODE = "FAST", PYTORCH_TUNABLEOP_ENABLED = "0" }
+
+[backend.cuda]
+runtime = "torch"
+extra = "cuda"        # torch wheels from download.pytorch.org/whl/cu12x
+dtype = "bf16"
+
+[backend.vulkan]
+runtime = "ggml"      # GGML port (qwen3-tts.cpp style) built with -DGGML_VULKAN=ON; see README.md
+binary = "bin/qwen3-tts-xp"
+args = ["--model", "models/qwen3-tts-1.7b-q8_0.gguf"]
+
+[backend.cpu]
+runtime = "torch"
+extra = "cpu"
+dtype = "fp32"
+env = { OMP_NUM_THREADS = "8" }

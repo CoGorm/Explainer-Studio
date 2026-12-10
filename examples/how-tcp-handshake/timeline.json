@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "duration": 152.583,
+  "hash": "estimated-by-hand",
+  "narration": null,
+  "cues": [
+    {
+      "id": "why-1",
+      "chapter": "why",
+      "start": 0,
+      "speechEnd": 6.8,
+      "end": 7.15,
+      "audio": null,
+      "text": "TCP gives two programs a reliable, ordered stream of bytes, even over a network that promises neither."
+    },
+    {
+      "id": "why-2",
+      "chapter": "why",
+      "start": 7.15,
+      "speechEnd": 14.417,
+      "end": 14.767,
+      "audio": null,
+      "text": "Underneath, IP delivers packets on a best-effort basis: they can be lost, duplicated, or arrive out of order."
+    },
+    {
+      "id": "why-3",
+      "chapter": "why",
+      "start": 14.767,
+      "speechEnd": 23.3,
+      "end": 23.65,
+      "audio": null,
+      "text": "TCP fixes this by numbering every byte. The receiver uses the numbers to put data back in order and to acknowledge what arrived."
+    },
+    {
+      "id": "why-4",
+      "chapter": "why",
+      "start": 23.65,
+      "speechEnd": 31.65,
+      "end": 32,
+      "audio": null,
+      "text": "But numbering only works if both sides first agree where the counting starts. That agreement is the three-way handshake."
+    },
+    {
+      "id": "hs-1",
+      "chapter": "handshake",
+      "start": 32,
+      "speechEnd": 40.333,
+      "end": 40.683,
+      "audio": null,
+      "text": "The client starts by sending a SYN segment. It carries the client's initial sequence number, a hard-to-guess value, say 1000."
+    },
+    {
+      "id": "hs-2",
+      "chapter": "handshake",
+      "start": 40.683,
+      "speechEnd": 49.817,
+      "end": 50.167,
+      "audio": null,
+      "text": "The server answers with a SYN-ACK. Its SYN carries the server's own starting number, say 5000, and its ACK says: next I expect byte 1001."
+    },
+    {
+      "id": "hs-3",
+      "chapter": "handshake",
+      "start": 50.167,
+      "speechEnd": 57.767,
+      "end": 58.117,
+      "audio": null,
+      "text": "Why 1001? The SYN flag itself uses up one sequence number, so the acknowledgement is the starting number plus one."
+    },
+    {
+      "id": "hs-4",
+      "chapter": "handshake",
+      "start": 58.117,
+      "speechEnd": 64.85,
+      "end": 65.2,
+      "audio": null,
+      "text": "Finally the client sends an ACK for 5001. Each side has now sent its number and seen it acknowledged."
+    },
+    {
+      "id": "hs-5",
+      "chapter": "handshake",
+      "start": 65.2,
+      "speechEnd": 70.733,
+      "end": 71.083,
+      "audio": null,
+      "text": "Both sides are now in the established state, and data can flow in either direction."
+    },
+    {
+      "id": "w3-1",
+      "chapter": "why-three",
+      "start": 71.083,
+      "speechEnd": 78.883,
+      "end": 79.233,
+      "audio": null,
+      "text": "Each direction has its own sequence number, and each one must be announced and then acknowledged. That is four steps."
+    },
+    {
+      "id": "w3-2",
+      "chapter": "why-three",
+      "start": 79.233,
+      "speechEnd": 86.7,
+      "end": 87.05,
+      "audio": null,
+      "text": "The server's acknowledgement and its own SYN ride in a single segment, so the four steps fit into three packets."
+    },
+    {
+      "id": "w3-3",
+      "chapter": "why-three",
+      "start": 87.05,
+      "speechEnd": 95.25,
+      "end": 95.6,
+      "audio": null,
+      "text": "The handshake also protects against old duplicates: a stale SYN from an earlier connection may still turn up at the server."
+    },
+    {
+      "id": "w3-4",
+      "chapter": "why-three",
+      "start": 95.6,
+      "speechEnd": 103.133,
+      "end": 103.483,
+      "audio": null,
+      "text": "The client sees an acknowledgement it never asked for and answers with a reset, so no ghost connection is opened."
+    },
+    {
+      "id": "w3-5",
+      "chapter": "why-three",
+      "start": 103.483,
+      "speechEnd": 111.55,
+      "end": 111.9,
+      "audio": null,
+      "text": "And because starting numbers are hard to guess, an attacker cannot easily forge segments that the other side will accept."
+    },
+    {
+      "id": "td-1",
+      "chapter": "teardown",
+      "start": 111.9,
+      "speechEnd": 119.9,
+      "end": 120.25,
+      "audio": null,
+      "text": "Closing happens one direction at a time. The side that finishes first sends a FIN, meaning: I have no more data to send."
+    },
+    {
+      "id": "td-2",
+      "chapter": "teardown",
+      "start": 120.25,
+      "speechEnd": 127.317,
+      "end": 127.667,
+      "audio": null,
+      "text": "The server acknowledges the FIN but can keep sending data it still has. The connection is now half-closed."
+    },
+    {
+      "id": "td-3",
+      "chapter": "teardown",
+      "start": 127.667,
+      "speechEnd": 133.133,
+      "end": 133.483,
+      "audio": null,
+      "text": "When the server is done too, it sends its own FIN, and the client acknowledges it."
+    },
+    {
+      "id": "td-4",
+      "chapter": "teardown",
+      "start": 133.483,
+      "speechEnd": 143.083,
+      "end": 143.433,
+      "audio": null,
+      "text": "The client then waits in TIME-WAIT for twice the maximum segment lifetime, so delayed segments die out before the same connection can be reused."
+    },
+    {
+      "id": "td-5",
+      "chapter": "teardown",
+      "start": 143.433,
+      "speechEnd": 152.233,
+      "end": 152.583,
+      "audio": null,
+      "text": "That is the TCP lifecycle defined in RFC 9293: three segments to open, usually four to close, and a reliable byte stream in between."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "why",
+      "title": "Why TCP needs a handshake",
+      "start": 0,
+      "end": 32
+    },
+    {
+      "id": "handshake",
+      "title": "The three-way handshake",
+      "start": 32,
+      "end": 71.083
+    },
+    {
+      "id": "why-three",
+      "title": "Why three messages, not two",
+      "start": 71.083,
+      "end": 111.9
+    },
+    {
+      "id": "teardown",
+      "title": "Closing the connection",
+      "start": 111.9,
+      "end": 152.583
+    }
+  ]
+}

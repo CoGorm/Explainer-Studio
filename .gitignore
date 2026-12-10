@@ -1,0 +1,5 @@
+/target
+/workspace
+.venv/
+__pycache__/
+*.xpkg

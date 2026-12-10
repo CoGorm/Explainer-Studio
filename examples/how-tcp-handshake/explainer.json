@@ -1,0 +1,185 @@
+{
+  "format": "xp/1",
+  "runtime": "1",
+  "slug": "how-tcp-handshake",
+  "title": "How TCP opens and closes a connection",
+  "summary": "Why TCP needs a three-way handshake, what SYN, SYN-ACK and ACK carry, why it takes three segments, and how the connection is torn down with FIN and TIME-WAIT.",
+  "audience": "Developers who know what a client, a server and a port are, but have never looked inside TCP.",
+  "voice": {
+    "engine": "kokoro",
+    "voice": "af_heart",
+    "pace": 1.0
+  },
+  "stage": {
+    "aspect": "16:9",
+    "background": "theme"
+  },
+  "chapters": [
+    {
+      "id": "why",
+      "title": "Why TCP needs a handshake",
+      "goal": "Understand that IP delivery is unreliable, that TCP numbers bytes to fix it, and that both sides must first agree on starting numbers.",
+      "cues": [
+        {
+          "id": "why-1",
+          "text": "TCP gives two programs a reliable, ordered stream of bytes, even over a network that promises neither.",
+          "visual": "Client box on the left, server box on the right ease in. A steady stream of small byte squares flows between them, labelled 'reliable, ordered byte stream'."
+        },
+        {
+          "id": "why-2",
+          "text": "Underneath, IP delivers packets on a best-effort basis: they can be lost, duplicated, or arrive out of order.",
+          "minDur": 7.5,
+          "visual": "The stream fades; a dashed 'IP network' region appears between the hosts. Packets 1, 2, 3 leave in order: 2 is dropped with a red cross, 3 overtakes 1, and 1 arrives twice. Arrival tags pile up under the server."
+        },
+        {
+          "id": "why-3",
+          "text": "TCP fixes this by numbering every byte. The receiver uses the numbers to put data back in order and to acknowledge what arrived.",
+          "visual": "A strip of numbered byte cells (1000 to 1007) slides into order under the network; an ACK 1008 travels back from server to client."
+        },
+        {
+          "id": "why-4",
+          "text": "But numbering only works if both sides first agree where the counting starts. That agreement is the three-way handshake.",
+          "visual": "Question tags 'my first number?' pop above both hosts, then a pill 'three-way handshake' appears in the middle."
+        }
+      ]
+    },
+    {
+      "id": "handshake",
+      "title": "The three-way handshake",
+      "goal": "Follow SYN, SYN-ACK and ACK step by step, including the sequence and acknowledgement numbers and the connection states on each side.",
+      "cues": [
+        {
+          "id": "hs-1",
+          "text": "The client starts by sending a SYN segment. It carries the client's initial sequence number, a hard-to-guess value, say 1000.",
+          "visual": "Sequence diagram: client and server lifelines. A blue 'SYN seq=1000' packet travels down-right from client to server. Client state changes from CLOSED to SYN-SENT; server shows LISTEN."
+        },
+        {
+          "id": "hs-2",
+          "text": "The server answers with a SYN-ACK. Its SYN carries the server's own starting number, say 5000, and its ACK says: next I expect byte 1001.",
+          "visual": "A teal 'SYN-ACK seq=5000 ack=1001' packet travels back to the client. Server state becomes SYN-RECEIVED."
+        },
+        {
+          "id": "hs-3",
+          "text": "Why 1001? The SYN flag itself uses up one sequence number, so the acknowledgement is the starting number plus one.",
+          "visual": "Highlight the ack=1001 label; a callout card in the centre spells out 'SYN uses one number: ack = 1000 + 1'."
+        },
+        {
+          "id": "hs-4",
+          "text": "Finally the client sends an ACK for 5001. Each side has now sent its number and seen it acknowledged.",
+          "visual": "A green 'ACK ack=5001' packet travels to the server. Both sides show ESTABLISHED at the points where they enter it."
+        },
+        {
+          "id": "hs-5",
+          "text": "Both sides are now in the established state, and data can flow in either direction.",
+          "minDur": 5,
+          "visual": "Data packets flow in both directions below the handshake; both host boxes get a green outline."
+        }
+      ]
+    },
+    {
+      "id": "why-three",
+      "title": "Why three messages, not two",
+      "goal": "See that four logical steps fit into three segments, and that the handshake protects against stale duplicates and guessed sequence numbers.",
+      "cues": [
+        {
+          "id": "w3-1",
+          "text": "Each direction has its own sequence number, and each one must be announced and then acknowledged. That is four steps.",
+          "visual": "Four rows appear one by one: client SYN, server ACK, server SYN, client ACK, each with a direction arrow."
+        },
+        {
+          "id": "w3-2",
+          "text": "The server's acknowledgement and its own SYN ride in a single segment, so the four steps fit into three packets.",
+          "visual": "Rows 2 and 3 slide together into one teal card labelled SYN-ACK; a counter shows 4 steps, 3 packets."
+        },
+        {
+          "id": "w3-3",
+          "text": "The handshake also protects against old duplicates: a stale SYN from an earlier connection may still turn up at the server.",
+          "visual": "Mini sequence diagram: a grey dashed 'old SYN seq=90' reaches the server, and the server, not knowing it is stale, replies 'SYN-ACK ack=91'."
+        },
+        {
+          "id": "w3-4",
+          "text": "The client sees an acknowledgement it never asked for and answers with a reset, so no ghost connection is opened.",
+          "visual": "At the client the ack=91 is marked unexpected (it expected 101) and a red RST travels to the server, which drops the half-open connection."
+        },
+        {
+          "id": "w3-5",
+          "text": "And because starting numbers are hard to guess, an attacker cannot easily forge segments that the other side will accept.",
+          "visual": "A number line of the 32-bit sequence space (0 to about 4.3 billion) with the real starting number as one dot among many faint guesses."
+        }
+      ]
+    },
+    {
+      "id": "teardown",
+      "title": "Closing the connection",
+      "goal": "Understand the half-close with FIN and ACK, the four-segment close, and why the closing side waits in TIME-WAIT.",
+      "cues": [
+        {
+          "id": "td-1",
+          "text": "Closing happens one direction at a time. The side that finishes first sends a FIN, meaning: I have no more data to send.",
+          "visual": "Sequence diagram, both sides ESTABLISHED. An orange FIN travels from client to server. Client enters FIN-WAIT-1."
+        },
+        {
+          "id": "td-2",
+          "text": "The server acknowledges the FIN but can keep sending data it still has. The connection is now half-closed.",
+          "visual": "Green ACK back to the client (client FIN-WAIT-2, server CLOSE-WAIT), then two grey data packets still flow from server to client. Tag 'half-closed'."
+        },
+        {
+          "id": "td-3",
+          "text": "When the server is done too, it sends its own FIN, and the client acknowledges it.",
+          "visual": "Orange FIN from server (server LAST-ACK), green ACK from client."
+        },
+        {
+          "id": "td-4",
+          "text": "The client then waits in TIME-WAIT for twice the maximum segment lifetime, so delayed segments die out before the same connection can be reused.",
+          "visual": "Client state TIME-WAIT with a countdown ring labelled 2 x MSL; the server goes to CLOSED; then the client goes to CLOSED."
+        },
+        {
+          "id": "td-5",
+          "text": "That is the TCP lifecycle defined in RFC 9293: three segments to open, usually four to close, and a reliable byte stream in between.",
+          "minDur": 6,
+          "visual": "The diagram dims; three summary cards appear: Open 3 segments, Transfer reliable byte stream, Close usually 4 segments."
+        }
+      ]
+    }
+  ],
+  "quiz": [
+    {
+      "q": "What do the three segments of the handshake carry?",
+      "a": "SYN with the client's initial sequence number; SYN-ACK with the server's initial sequence number and an acknowledgement of the client's number plus one; ACK of the server's number plus one."
+    },
+    {
+      "q": "If the client's initial sequence number is 1000, what acknowledgement number does the server send?",
+      "a": "1001, because the SYN flag consumes one sequence number."
+    },
+    {
+      "q": "Why can the handshake use three segments instead of four?",
+      "a": "The server combines its acknowledgement of the client's SYN and its own SYN into a single SYN-ACK segment."
+    },
+    {
+      "q": "What does a half-closed connection mean?",
+      "a": "One side has sent FIN and will send no more data, but the other side can still send data until it sends its own FIN."
+    },
+    {
+      "q": "Why does the side that closes first wait in TIME-WAIT?",
+      "a": "For twice the maximum segment lifetime, so delayed segments from the old connection expire and the final ACK can be resent if it was lost."
+    }
+  ],
+  "sources": [
+    {
+      "title": "RFC 9293: Transmission Control Protocol (TCP)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9293"
+    },
+    {
+      "title": "RFC 9293, section 3.5: Establishing a Connection",
+      "url": "https://www.rfc-editor.org/rfc/rfc9293#section-3.5"
+    },
+    {
+      "title": "RFC 6528: Defending against Sequence Number Attacks",
+      "url": "https://www.rfc-editor.org/rfc/rfc6528"
+    },
+    {
+      "title": "RFC 791: Internet Protocol",
+      "url": "https://www.rfc-editor.org/rfc/rfc791"
+    }
+  ]
+}

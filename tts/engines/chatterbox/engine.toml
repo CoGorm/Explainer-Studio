@@ -1,0 +1,23 @@
+# Chatterbox Turbo (Resemble AI, MIT): A/B candidate. UNTESTED on real hardware.
+name = "chatterbox"
+protocol = 1
+default_voice = "narrator"      # voices/narrator.wav (reference clip for zero-shot cloning)
+sample_rate = 24000
+backends = ["rocm", "cuda", "cpu"]
+
+[backend.rocm]
+runtime = "torch"
+extra = "rocm"
+dtype = "fp32"
+env = { MIOPEN_FIND_MODE = "FAST" }
+
+[backend.cuda]
+runtime = "torch"
+extra = "cuda"
+dtype = "fp32"
+
+[backend.cpu]
+runtime = "torch"
+extra = "cpu"
+dtype = "fp32"
+env = { OMP_NUM_THREADS = "8" }

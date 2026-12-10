@@ -1,0 +1,10 @@
+{
+  "TCP": "T C P",
+  "IP": "I P",
+  "SYN": "sin",
+  "ACK": "ack",
+  "FIN": "fin",
+  "RFC": "R F C",
+  "TIME": "time",
+  "WAIT": "wait"
+}

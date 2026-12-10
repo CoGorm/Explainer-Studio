@@ -1,0 +1,27 @@
+[package]
+name = "xp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "xp"
+path = "src/main.rs"
+
+[dependencies]
+xp-core.workspace = true
+xp-validate.workspace = true
+xp-tts.workspace = true
+xp-serve.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+tokio.workspace = true
+walkdir.workspace = true
+zip.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true

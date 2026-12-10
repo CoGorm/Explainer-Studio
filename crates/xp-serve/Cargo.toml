@@ -1,0 +1,29 @@
+[package]
+name = "xp-serve"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xp-core.workspace = true
+xp-validate.workspace = true
+dirs.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+notify.workspace = true
+rust-embed.workspace = true
+mime_guess.workspace = true
+futures-util.workspace = true
+tokio-stream.workspace = true
+tokio-util = { version = "0.7", features = ["io"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

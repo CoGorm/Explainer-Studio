@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(xp *)",
+      "Bash(cargo *)",
+      "Bash(ffmpeg *)",
+      "Bash(ffprobe *)",
+      "Bash(node --test *)",
+      "Bash(git diff *)",
+      "Bash(mkdir -p workspace/*)",
+      "Bash(cp -r workspace/*)",
+      "Read(/**)",
+      "Edit(/**)",
+      "WebSearch",
+      "WebFetch"
+    ]
+  }
+}
