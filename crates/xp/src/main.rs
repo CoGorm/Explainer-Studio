@@ -4,6 +4,7 @@ mod gen;
 mod gui;
 mod packages;
 mod report;
+mod tts;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -148,6 +149,28 @@ enum Command {
     Schema,
     /// List TTS engines.
     Engines,
+    /// Show or set the narration voice of a package, or (--default) of new explainers.
+    Voice {
+        pkg: Option<String>,
+        /// Engine folder under tts/engines (its default voice is used unless --voice is given).
+        #[arg(long)]
+        engine: Option<String>,
+        #[arg(long)]
+        voice: Option<String>,
+        /// Speaking pace, 0.5 to 2.0 (engines without speed control ignore it).
+        #[arg(long)]
+        pace: Option<f64>,
+        /// Show or set your default voice for new explainers (`[tts]` in config.toml).
+        #[arg(long)]
+        default: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Voice tools: bake-off, say, voices, pronunciation lint and fix.
+    Tts {
+        #[command(subcommand)]
+        cmd: tts::TtsCmd,
+    },
 }
 
 /// Generation quality level (PLAN.md section 6.4).
@@ -184,7 +207,8 @@ fn run(cmd: Command) -> Result<ExitCode> {
     match cmd {
         Command::New { slug, title } => {
             let dir = locs.workspace.join(&slug);
-            xp_core::template::create(&dir, &slug, &title)?;
+            let voice = tts::user_default_voice(&locs).unwrap_or_default();
+            xp_core::template::create_with_voice(&dir, &slug, &title, &voice)?;
             println!("created {}", dir.display());
             println!("next: edit explainer.json and scene/, then `xp validate {slug}` and `xp preview {slug}`");
         }
@@ -265,6 +289,10 @@ fn run(cmd: Command) -> Result<ExitCode> {
             }
         }
         Command::Schema => println!("{}", serde_json::to_string_pretty(&xp_core::manifest_schema())?),
+        Command::Voice { pkg, engine, voice, pace, default, json } => {
+            tts::voice_cmd(&locs, pkg.as_deref(), engine, voice, pace, default, json)?
+        }
+        Command::Tts { cmd } => return tts::run(&locs, cmd),
         Command::Engines => {
             for e in xp_tts::engines(&locs) {
                 println!("{e}");

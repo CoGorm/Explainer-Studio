@@ -8,6 +8,7 @@ pub mod manifest;
 pub mod notes;
 pub mod package;
 pub mod progress;
+pub mod pronounce;
 pub mod template;
 pub mod timeline;
 pub mod util;

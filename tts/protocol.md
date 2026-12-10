@@ -108,6 +108,8 @@ protocol = 1
 default_voice = "Ryan"
 sample_rate = 24000                       # informational
 backends = ["rocm", "cuda", "vulkan", "cpu"]   # preference order
+voices = ["Ryan", "Aiden"]                # optional: offered in pickers (plus voices/*.wav clips)
+bakeoff = ["Ryan", "Aiden"]               # optional: voices `xp tts bakeoff` tries
 
 [backend.rocm]
 runtime = "torch"          # torch | onnx | ggml

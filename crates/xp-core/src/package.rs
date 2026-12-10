@@ -42,23 +42,29 @@ impl Package {
         Ok(Some(serde_json::from_str(&text).with_context(|| format!("parsing {}", p.display()))?))
     }
 
-    /// Package lexicon merged over a shared one (e.g. `tts/lexicon.json`).
+    /// Package lexicon merged over a shared one (e.g. `tts/lexicon.json`), resolved for the
+    /// manifest's engine.
     pub fn lexicon(&self, shared: Option<&Path>) -> Result<Lexicon> {
+        self.lexicon_for(shared, &self.manifest.voice.engine)
+    }
+
+    /// Package lexicon merged over a shared one, resolved for `engine`.
+    pub fn lexicon_for(&self, shared: Option<&Path>, engine: &str) -> Result<Lexicon> {
         let own = self.path(LEXICON_FILE);
         let mut paths: Vec<&Path> = Vec::new();
         if let Some(s) = shared {
             paths.push(s);
         }
         paths.push(&own);
-        Lexicon::load(&paths)
+        Lexicon::load_for(&paths, Some(engine))
     }
 
     /// Is `timeline.json` present and built from the current text and voice?
     pub fn timeline_fresh(&self, shared_lex: Option<&Path>) -> Result<bool> {
         let Some(tl) = self.timeline()? else { return Ok(false) };
-        let lex = self.lexicon(shared_lex)?;
         // The build may override the voice (e.g. --draft); build.json records the voice used.
         let voice = self.built_voice().unwrap_or_else(|| self.manifest.voice.clone());
+        let lex = self.lexicon_for(shared_lex, &voice.engine)?;
         Ok(tl.hash == narration_hash(&self.manifest, &voice, &lex))
     }
 

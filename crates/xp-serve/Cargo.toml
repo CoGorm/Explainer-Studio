@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 xp-core.workspace = true
 xp-validate.workspace = true
+xp-tts.workspace = true
 dirs.workspace = true
 anyhow.workspace = true
 serde.workspace = true

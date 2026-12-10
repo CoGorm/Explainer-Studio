@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice bake-off</title>
+<style>
+  :root { color-scheme: light dark; --bg: #0f1115; --fg: #e8e9ee; --mut: #9aa0ad; --line: #262a33; --card: #171a21; --acc: #7aa2ff; --bad: #ff7a7a; --ok: #6fd39a; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f7f7f9; --fg: #16181d; --mut: #5d6370; --line: #dcdfe5; --card: #fff; --acc: #2b5fd9; --bad: #c03030; --ok: #1d8a4f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  header, main { max-width: 1200px; margin: 0 auto; padding: 16px 20px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  p.sub { color: var(--mut); margin: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+  button.play { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+  button.play.playing { background: var(--acc); color: #fff; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { font-weight: 600; font-size: 13px; color: var(--mut); }
+  td.line { max-width: 360px; }
+  td.cell { text-align: center; white-space: nowrap; }
+  .dur { display: block; font-size: 12px; color: var(--mut); margin-top: 2px; }
+  .err { color: var(--bad); font-size: 13px; white-space: pre-wrap; }
+  .ok { color: var(--ok); }
+  .stars button { border: none; background: none; padding: 0 2px; font-size: 20px; color: var(--mut); }
+  .stars button.lit { color: #f5b301; }
+  textarea { width: 100%; min-height: 34px; font: inherit; font-size: 13px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  code { font: 12.5px ui-monospace, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; user-select: all; }
+  .speech { color: var(--mut); font-size: 12px; margin-top: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 0; overflow-x: auto; }
+  .hint { color: var(--mut); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice bake-off</h1>
+  <p class="sub" id="sub"></p>
+  <div class="bar">
+    <button id="blind" type="button" title="Hide names and shuffle the columns, so you judge by ear">Blind test: off</button>
+    <button id="stop" type="button">Stop</button>
+    <span class="hint">Click a play button, or "Play row" to hear one line in every voice. Ratings and notes stay in this browser.</span>
+  </div>
+</header>
+<main>
+  <div class="card"><table id="grid"></table></div>
+  <h2>Scores</h2>
+  <div class="card"><table id="scores"></table></div>
+  <h2>Use a voice</h2>
+  <p class="hint" id="usehint"></p>
+  <div class="card"><table id="use"></table></div>
+</main>
+<script>
+const R = /*REPORT*/null;
+const key = "xp-bakeoff-" + R.created;
+const saved = JSON.parse(localStorage.getItem(key) || "{}");
+const state = { blind: !!saved.blind, order: saved.order || null, ratings: saved.ratings || {}, notes: saved.notes || {} };
+const save = () => localStorage.setItem(key, JSON.stringify(state));
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : String(k));
+  return e;
+};
+const cands = R.candidates;
+const name = (c) => `${c.engine} · ${c.voice}${c.backend ? " · " + c.backend : ""}`;
+const fmt = (s) => s == null ? "–" : s.toFixed(2);
+
+document.getElementById("sub").textContent =
+  `${R.lines.length} lines × ${cands.length} voices` + (R.package ? ` from ${R.package}` : " (sample script)") +
+  ` · backends found: ${R.detectedBackends.join(", ")} · ${new Date(R.created * 1000).toLocaleString()}`;
+
+function columns() {
+  if (!state.blind) return cands.map((c, i) => ({ c, i, label: name(c) }));
+  if (!state.order || state.order.length !== cands.length) {
+    state.order = cands.map((_, i) => i);
+    for (let i = state.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [state.order[i], state.order[j]] = [state.order[j], state.order[i]]; }
+    save();
+  }
+  return state.order.map((i, k) => ({ c: cands[i], i, label: "Voice " + String.fromCharCode(65 + k) }));
+}
+
+const audio = new Audio();
+let playingBtn = null, queue = [];
+function stop() { audio.pause(); queue = []; if (playingBtn) playingBtn.classList.remove("playing"); playingBtn = null; }
+function play(src, btn) {
+  if (playingBtn) playingBtn.classList.remove("playing");
+  playingBtn = btn; btn.classList.add("playing");
+  audio.src = src; audio.currentTime = 0; audio.play().catch(() => {});
+}
+audio.addEventListener("ended", () => {
+  if (playingBtn) playingBtn.classList.remove("playing");
+  playingBtn = null;
+  const next = queue.shift();
+  if (next) setTimeout(() => play(next.src, next.btn), 350);
+});
+document.getElementById("stop").onclick = stop;
+
+function renderGrid() {
+  const cols = columns();
+  const g = document.getElementById("grid");
+  g.replaceChildren();
+  g.append(el("tr", {}, el("th", {}, "#"), el("th", {}, "Line"), el("th", {}), ...cols.map((x) => el("th", { style: "text-align:center" }, x.label))));
+  for (const line of R.lines) {
+    const btns = [];
+    const cells = cols.map((x) => {
+      const clip = x.c.clips.find((k) => k.n === line.n);
+      if (!clip || !clip.file) return el("td", { class: "cell" }, el("span", { class: "err", title: (clip && clip.error) || x.c.error || "" }, "failed"));
+      const b = el("button", { class: "play", type: "button", title: state.blind ? x.label : name(x.c) + "\n" + clip.speech }, "▶");
+      b.onclick = () => { queue = []; if (playingBtn === b) stop(); else play(clip.file, b); };
+      btns.push({ src: clip.file, btn: b });
+      return el("td", { class: "cell" }, b, el("span", { class: "dur" }, `${fmt(clip.seconds)} s`));
+    });
+    const row = el("button", { type: "button" }, "Play row");
+    row.onclick = () => { stop(); queue = btns.slice(); const f = queue.shift(); if (f) play(f.src, f.btn); };
+    const spoken = cands.map((c) => (c.clips.find((k) => k.n === line.n) || {}).speech).find((s) => s && s !== line.text);
+    g.append(el("tr", {}, el("td", {}, line.n), el("td", { class: "line" }, line.text, line.cue ? el("div", { class: "speech" }, "cue " + line.cue) : null,
+      spoken && !state.blind ? el("div", { class: "speech" }, "spoken as: " + spoken) : null), el("td", {}, row), ...cells));
+  }
+}
+
+function stars(i) {
+  const box = el("span", { class: "stars" });
+  const v = state.ratings[i] || 0;
+  for (let s = 1; s <= 5; s++) {
+    box.append(el("button", { type: "button", class: s <= v ? "lit" : "", title: `${s} of 5`, onclick: () => { state.ratings[i] = s === v ? 0 : s; save(); renderAll(); } }, "★"));
+  }
+  return box;
+}
+
+function renderScores() {
+  const cols = columns();
+  const t = document.getElementById("scores");
+  t.replaceChildren(el("tr", {}, el("th", {}, "Voice"), el("th", {}, "Your rating"), el("th", {}, "Notes"),
+    el("th", {}, "Load (s)"), el("th", {}, "Speed (RTF)"), el("th", {}, "Status")));
+  for (const x of cols) {
+    const c = x.c;
+    const notes = el("textarea", { placeholder: "Clear? Natural? Mispronounced words?" });
+    notes.value = state.notes[x.i] || "";
+    notes.oninput = () => { state.notes[x.i] = notes.value; save(); };
+    t.append(el("tr", {}, el("td", {}, x.label), el("td", {}, stars(x.i)), el("td", { style: "min-width:260px" }, notes),
+      el("td", {}, fmt(c.loadSeconds)), el("td", { title: "seconds of compute per second of audio; below 1 is faster than real time" }, fmt(c.rtf)),
+      el("td", {}, c.ok ? el("span", { class: "ok" }, "ok") : el("span", { class: "err" }, c.error || "failed"))));
+  }
+}
+
+function renderUse() {
+  const t = document.getElementById("use");
+  const hint = document.getElementById("usehint");
+  t.replaceChildren();
+  if (state.blind) { hint.textContent = "Turn the blind test off to see which voice is which."; return; }
+  hint.textContent = "Run one of these in the repo folder. The first sets this explainer's voice; the second makes it the default for new explainers.";
+  const ranked = cands.map((c, i) => ({ c, i, r: state.ratings[i] || 0 })).sort((a, b) => b.r - a.r);
+  t.append(el("tr", {}, el("th", {}, "Voice"), el("th", {}, "Rating"), el("th", {}, "Commands")));
+  for (const { c, r } of ranked) {
+    const v = `--engine ${c.engine} --voice ${c.voice}`;
+    const pkg = R.package || "<slug>";
+    t.append(el("tr", {}, el("td", {}, name(c)), el("td", {}, r ? "★".repeat(r) : "–"),
+      el("td", {}, el("code", {}, `xp voice ${pkg} ${v}`), " ", el("code", {}, `xp voice --default ${v}`))));
+  }
+}
+
+function renderAll() {
+  document.getElementById("blind").textContent = "Blind test: " + (state.blind ? "on" : "off");
+  document.getElementById("blind").classList.toggle("on", state.blind);
+  renderGrid(); renderScores(); renderUse();
+}
+document.getElementById("blind").onclick = () => { stop(); state.blind = !state.blind; state.order = null; save(); renderAll(); };
+renderAll();
+</script>
+</body>
+</html>

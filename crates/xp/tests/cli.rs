@@ -27,6 +27,8 @@ impl Env {
             .env("XP_WORKSPACE", &self.workspace)
             .env("XP_LIBRARY", &self.library)
             .env("XP_ROOT", &self.root)
+            .env("XP_CONFIG_DIR", self.root.join("config"))
+            .env("XP_CACHE", self.root.join("cache"))
             .output()
             .unwrap()
     }
@@ -245,4 +247,95 @@ fn publish_keeps_library_notes_and_pack_skips_them() {
     let zip = zip::ZipArchive::new(std::fs::File::open(&pkg).unwrap()).unwrap();
     assert!(zip.file_names().all(|n| n != "notes.json"));
     assert!(zip.file_names().any(|n| n == "explainer.json"));
+}
+
+fn set_text(env: &Env, slug: &str, text: &str) {
+    let p = env.workspace.join(slug).join("explainer.json");
+    let mut m = json(&std::fs::read_to_string(&p).unwrap());
+    m["chapters"][0]["cues"][0]["text"] = text.into();
+    std::fs::write(&p, serde_json::to_string_pretty(&m).unwrap()).unwrap();
+}
+
+#[test]
+fn voice_default_and_package_voice() {
+    let env = Env::new();
+    let eng = env.root.join("tts/engines/alpha");
+    std::fs::create_dir_all(&eng).unwrap();
+    std::fs::write(eng.join("engine.toml"), "name = \"alpha\"\ndefault_voice = \"amy\"\nbackends = [\"cpu\"]\n").unwrap();
+
+    env.ok(&["voice", "--default", "--engine", "alpha", "--pace", "1.1"]);
+    assert!(std::fs::read_to_string(env.root.join("config/config.toml")).unwrap().contains("engine = \"alpha\""));
+    env.ok(&["new", "demo", "Demo"]);
+    let v = json(&env.ok(&["voice", "demo", "--json"]));
+    assert_eq!(v["voice"], serde_json::json!({"engine": "alpha", "voice": "amy", "pace": 1.1}));
+
+    env.ok(&["voice", "demo", "--engine", "tone"]);
+    let v = json(&env.ok(&["voice", "demo", "--json"]));
+    assert_eq!(v["voice"]["engine"], "tone");
+    assert_eq!(v["voice"]["voice"], "tone");
+    assert!(!env.xp(&["voice", "demo", "--engine", "nope"]).status.success());
+    assert!(!env.xp(&["voice", "demo", "--pace", "9"]).status.success());
+    env.ok(&["validate", "demo"]);
+
+    let list = json(&env.ok(&["tts", "voices", "--json"]));
+    assert_eq!(list["engines"][0]["engine"], "alpha");
+    assert_eq!(list["default"]["voice"], "amy");
+}
+
+#[test]
+fn pronunciation_lint_and_fix() {
+    let env = Env::new();
+    env.ok(&["new", "demo", "Demo"]);
+    set_text(&env, "demo", "Each GPU call to tools/call takes 10ms on v1.2.");
+    let r = json(&env.ok(&["tts", "lint", "demo", "--json"]));
+    let words: Vec<&str> = r["findings"].as_array().unwrap().iter().map(|f| f["word"].as_str().unwrap()).collect();
+    assert_eq!(words, ["GPU", "10ms", "v1.2", "tools/call"]);
+    let v = json(&stdout(&env.xp(&["validate", "demo", "--json"])));
+    assert_eq!(v["warnings"].as_array().unwrap().iter().filter(|w| w["code"] == "pronunciation").count(), 4);
+
+    env.ok(&["tts", "lint", "demo", "--fix"]);
+    let lex = json(&std::fs::read_to_string(env.workspace.join("demo/lexicon.json")).unwrap());
+    assert_eq!(lex["GPU"], "G P U");
+    assert_eq!(lex["10ms"], "10 milliseconds");
+    let v = json(&stdout(&env.xp(&["validate", "demo", "--json"])));
+    assert!(v["warnings"].as_array().unwrap().iter().all(|w| w["code"] != "pronunciation"), "{v}");
+
+    env.ok(&["tts", "fix", "demo", "GPU", "graphics card", "--engine", "tone"]);
+    let lex = json(&std::fs::read_to_string(env.workspace.join("demo/lexicon.json")).unwrap());
+    assert_eq!(lex["GPU"], serde_json::json!({"default": "G P U", "tone": "graphics card"}));
+    env.ok(&["tts", "fix", "demo", "GPU", "--remove", "--engine", "tone"]);
+    env.ok(&["tts", "fix", "demo", "10ms", "--remove"]);
+    let lex = json(&std::fs::read_to_string(env.workspace.join("demo/lexicon.json")).unwrap());
+    assert_eq!(lex["GPU"], serde_json::json!({"default": "G P U"}));
+    assert!(lex.get("10ms").is_none());
+    assert!(!env.xp(&["tts", "fix", "demo", "GPU"]).status.success());
+}
+
+#[test]
+fn bakeoff_with_builtin_tone_engine() {
+    let env = Env::new();
+    env.ok(&["new", "demo", "Demo"]);
+    let out = env.root.join("bake");
+    let r = json(&env.ok(&[
+        "tts", "bakeoff", "demo", "--candidates", "tone,tone:b,missing", "--text", "Extra line about TCP.",
+        "-o", out.to_str().unwrap(), "--json",
+    ]));
+    assert_eq!(r["package"], "demo");
+    assert_eq!(r["lines"].as_array().unwrap().len(), 2);
+    let c = r["candidates"].as_array().unwrap();
+    assert_eq!(c.len(), 3);
+    assert_eq!(c[0]["ok"], true);
+    assert_eq!(c[0]["id"], "tone-tone");
+    assert_eq!(c[1]["voice"], "b");
+    assert_eq!(c[2]["ok"], false);
+    assert!(c[2]["error"].as_str().unwrap().contains("unknown engine"));
+    for clip in c[0]["clips"].as_array().unwrap() {
+        assert!(out.join(clip["file"].as_str().unwrap()).is_file());
+    }
+    assert!(out.join("report.json").is_file());
+    let page = std::fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(page.contains("\"engine\":\"tone\"") && page.contains("Voice bake-off"));
+
+    // Every candidate failing is an error.
+    assert!(!env.xp(&["tts", "bakeoff", "--candidates", "missing", "-o", out.to_str().unwrap()]).status.success());
 }

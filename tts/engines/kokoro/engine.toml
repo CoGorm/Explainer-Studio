@@ -4,6 +4,9 @@ protocol = 1
 default_voice = "af_heart"
 sample_rate = 24000
 backends = ["cpu"]
+# Voices offered in pickers (the sidecar's voices op lists all of them) and tried by `xp tts bakeoff`.
+voices = ["af_heart", "af_bella", "af_nicole", "am_michael", "am_fenrir", "am_puck", "bf_emma", "bm_george", "bm_fable"]
+bakeoff = ["af_heart", "am_michael"]
 
 [backend.cpu]
 runtime = "onnx"

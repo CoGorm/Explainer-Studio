@@ -27,10 +27,30 @@ packages = ["src/xp_tts_chatterbox"]
 
 [tool.uv]
 conflicts = [[{ extra = "rocm" }, { extra = "cuda" }, { extra = "cpu" }]]
-# chatterbox-tts pins torch==2.6.0 / torchaudio==2.6.0 (upstream's CUDA build). This is the uv
-# equivalent of `pip install --no-deps chatterbox-tts` on top of a ROCm torch: our extras decide
-# the torch build, the upstream pin is overridden. The other pins are kept.
-override-dependencies = ["torch>=2.9", "torchaudio>=2.9"]
+# chatterbox-tts pins torch==2.6.0 / torchaudio==2.6.0 (upstream's CUDA build). We replace its
+# declared dependencies with the same list minus the torch pins (the uv equivalent of
+# `pip install --no-deps chatterbox-tts`), so torch comes only from our extras below and
+# therefore from the right wheel index. Do NOT use `override-dependencies` for this: an override
+# drops the per-extra sources, and uv then installs PyPI's CUDA torch even for --extra rocm/cpu.
+# Keep this list in step with the chatterbox-tts version pinned above.
+dependency-metadata = [
+    { name = "chatterbox-tts", version = "0.1.7", requires-python = ">=3.10", requires-dist = [
+        "numpy>=1.24.0,<2.0.0; python_version < '3.13'",
+        "numpy>=2.0.0; python_version >= '3.13'",
+        "librosa==0.11.0",
+        "s3tokenizer",
+        "transformers==5.2.0",
+        "diffusers==0.29.0",
+        "resemble-perth>=1.0.0",
+        "conformer==0.3.2",
+        "safetensors==0.5.3",
+        "spacy-pkuseg",
+        "pykakasi==2.3.0",
+        "gradio==6.8.0",
+        "pyloudnorm",
+        "omegaconf",
+    ] },
+]
 
 [tool.uv.sources]
 torch = [

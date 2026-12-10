@@ -7,6 +7,7 @@ use xp_core::{Locations, Package};
 
 pub mod audio;
 pub mod backend;
+pub mod bakeoff;
 mod builder;
 pub mod doctor;
 pub mod engine;

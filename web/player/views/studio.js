@@ -7,7 +7,7 @@
 
 import { h, icon, plural } from "../dom.js";
 import { store } from "../store.js";
-import { saveManifest, validatePackage, createJob, ApiError } from "../api.js";
+import { saveManifest, validatePackage, createJob, fetchVoices, ApiError } from "../api.js";
 import { go, pkgHash, replaceHash } from "../router.js";
 import { fmtTime } from "../timeline.js";
 import { buildShell } from "../ui/shell.js";
@@ -159,6 +159,34 @@ export function mountStudio(root, s, _ctx) {
   /** @param {string} label @param {HTMLElement} field */
   const fl = (label, field) => h("label", { class: "fl" }, label, field);
 
+  /** Engines and voices from GET /api/voices, loaded once. @type {any} */
+  let voiceList = null;
+  /** @param {any} v the manifest's voice */
+  function voicePicker(v) {
+    const engine = v.engine || "kokoro", voice = v.voice || "af_heart";
+    const pick = /** @type {HTMLSelectElement} */ (h("select", { class: "f", "data-field": "voice",
+      title: "Narration voice for the whole explainer. Save, then Redo voice. Compare voices with: xp tts bakeoff" }));
+    const fill = () => {
+      const groups = (voiceList?.engines || []).map((/** @type {any} */ e) => {
+        const names = e.voices.includes(e.defaultVoice) ? e.voices : [e.defaultVoice, ...e.voices];
+        return h("optgroup", { label: e.engine }, ...names.map((/** @type {string} */ n) =>
+          h("option", { value: `${e.engine}\u0000${n}` }, `${n} · ${e.engine}` + (n === e.defaultVoice ? " (default)" : ""))));
+      });
+      const cur = `${engine}\u0000${voice}`;
+      const known = groups.some((g) => [...g.children].some((o) => /** @type {HTMLOptionElement} */ (o).value === cur));
+      if (!known) groups.unshift(h("option", { value: cur }, `${voice} · ${engine}`));
+      pick.replaceChildren(...groups);
+      pick.value = cur;
+    };
+    fill();
+    if (!voiceList) fetchVoices().then((r) => { voiceList = r; fill(); }).catch(() => {});
+    pick.addEventListener("change", () => {
+      const [e, n] = pick.value.split("\u0000");
+      edit((d) => { d.voice = { engine: e, voice: n, pace: (d.voice && d.voice.pace) || 1 }; });
+    });
+    return pick;
+  }
+
   function renderInspector() {
     const hit = findCue(sel);
     const kids = [];
@@ -205,8 +233,7 @@ export function mountStudio(root, s, _ctx) {
           fl("Start", ro(tq ? fmtPrecise(tq.start) : "not built", "From timeline.json")),
           fl("Speech", ro(tq ? `${(tq.speechEnd - tq.start).toFixed(1)} s` : "not built", "Length of the spoken audio"))),
         h("div", { class: "grid2" }, fl("Gap after (s)", num("gapAfter", "0.35")), fl("Min duration (s)", num("minDur", "auto"))),
-        fl("Voice", h("select", { class: "f", disabled: true, title: "Set in explainer.json (voice)" },
-          h("option", {}, `${v.voice || "default voice"} · ${v.engine || "kokoro"}`))),
+        fl("Voice (whole explainer)", voicePicker(v)),
         fl("Visual", visual),
       );
       const redoBox = h("div", { class: "redo", hidden: true });
