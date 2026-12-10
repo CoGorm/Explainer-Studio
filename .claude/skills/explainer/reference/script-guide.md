@@ -62,13 +62,20 @@ when writing and by the `script-critic` when checking.
     `"text": "The ACK confirms receipt."`, `"say": "The ack confirms receipt."`.
 - Code, symbols, units and maths always need `say` or the lexicon:
   `"text": "x² + y²"`, `"say": "x squared plus y squared"`.
+- Check with `xp tts lint <slug> --json`: it lists acronyms, units, versions,
+  symbols and paths no lexicon entry covers, each with a suggested spoken form.
+  `xp tts lint <slug> --fix` writes the suggestions into `lexicon.json`; fix
+  any that are wrong (an acronym said as a word, like "NASA") with
+  `xp tts fix <slug> WORD "spoken form"`. Paths and URLs need the cue's `say`.
+- Never change the package's `voice` unless the user asked for a voice.
 
 ## Checklist before handing to review
 
 - [ ] Every chapter has a `goal`, 30 to 90 s, linked opening, landing close.
 - [ ] Every cue: one idea, 8 to 25 words, caption under 160 characters,
       concrete `visual` note.
-- [ ] Every term defined before use; every acronym in the lexicon or `say`.
+- [ ] Every term defined before use; every acronym in the lexicon or `say`
+      (`xp tts lint <slug>` lists none).
 - [ ] Cue ids `<chapter>-<n>`, unique, in order.
 - [ ] `quiz`: 3 to 6 questions, each answerable from the narration alone and
       tied to a chapter goal.

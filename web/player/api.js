@@ -131,6 +131,15 @@ export async function fetchJobLog(id, from) {
   return { text: new TextDecoder().decode(buf), size: isFinite(size) && size > 0 ? size : from + buf.byteLength };
 }
 
+// ---- Voices --------------------------------------------------------------------------
+
+/**
+ * Engines and voices for the Studio voice picker, plus the user's default voice.
+ * @returns {Promise<{engines:{engine:string, defaultVoice:string, backends:string[], voices:string[]}[],
+ *                    default:{engine:string, voice:string, pace:number}|null}>}
+ */
+export const fetchVoices = () => req("GET", "/api/voices");
+
 // ---- Settings ------------------------------------------------------------------------
 
 /** @returns {Promise<Settings>} */

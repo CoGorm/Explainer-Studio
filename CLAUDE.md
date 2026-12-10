@@ -61,6 +61,15 @@ xp import-legacy <index.html> <slug> "<title>"
 xp serve [--port 7420] [--no-workspace]
 xp gui [slug]
 xp gen "<topic>" [--quality draft|standard|best] [--dry-run]
+xp voice [<pkg>] [--engine E] [--voice V] [--pace P] [--default] [--json]
+                                        show/set a package's narration voice; --default = for new explainers
+xp tts bakeoff [<pkg>] [--candidates engine[:voice][@backend],...] [--lines N] [--text "..."]
+               [--backend B] [--pace P] [-o dir] [--open] [--json]
+                                        same lines with several engines/voices + listening page
+xp tts say "<text>" [--pkg P] [--engine E] [--voice V] [--backend B] [-o file.wav] [--play]
+xp tts voices [<engine>] [--probe] [--json]
+xp tts lint <pkg> [--fix] [--engine E] [--all] [--json]   words the voice may misread (+ fix them)
+xp tts fix <pkg> <word> ["<spoken>"] [--engine E] [--shared] [--remove] [--listen]
 xp doctor [--json]
 xp schema                               print the explainer.json JSON Schema
 ```
@@ -83,6 +92,11 @@ walking up to `tts/engines`.
 - Generated packages live in `workspace/<slug>/` until `xp publish <slug>`
   copies them to the library. Never hand-edit packages inside the library.
 - Run logs: `workspace/<slug>/.xp/run.md` (stage status, so a run can resume).
+- Voices: `xp tts bakeoff` compares engines by ear; `xp voice` sets a package's
+  voice or the user's default (`[tts]` in `~/.config/explainers/config.toml`,
+  written into new packages by `xp new`). Keep the voice `xp new` wrote unless
+  the user asks for another. `xp tts lint <slug> --fix` fixes pronunciations.
+  Guide: `tts/BAKEOFF.md`.
 
 ## House rules
 

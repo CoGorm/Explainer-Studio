@@ -4,6 +4,11 @@ use anyhow::{bail, Result};
 use std::path::Path;
 
 pub fn create(dir: &Path, slug: &str, title: &str) -> Result<()> {
+    create_with_voice(dir, slug, title, &crate::Voice::default())
+}
+
+/// Like [`create`], with the narration voice to write into `explainer.json`.
+pub fn create_with_voice(dir: &Path, slug: &str, title: &str, voice: &crate::Voice) -> Result<()> {
     if !crate::is_valid_id(slug) {
         bail!("slug must match [a-z0-9-]+ (got '{slug}')");
     }
@@ -18,7 +23,7 @@ pub fn create(dir: &Path, slug: &str, title: &str) -> Result<()> {
         "title": title,
         "summary": "",
         "audience": "",
-        "voice": { "engine": "kokoro", "voice": "af_heart", "pace": 1.0 },
+        "voice": { "engine": voice.engine, "voice": voice.voice, "pace": voice.pace },
         "chapters": [
             { "id": "intro", "title": "Introduction", "goal": "Say what this explainer is about.",
               "cues": [

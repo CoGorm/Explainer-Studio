@@ -273,6 +273,27 @@ async fn settings_roundtrip() {
 }
 
 #[tokio::test]
+async fn voices_list_engines_and_voices() {
+    let f = fixture();
+    let root = f.tmp.path().join("repo");
+    write(
+        &root.join("tts/engines/alpha/engine.toml"),
+        "name = \"alpha\"\ndefault_voice = \"amy\"\nbackends = [\"rocm\", \"cpu\"]\nvoices = [\"bob\"]\n",
+    );
+    write(&root.join("tts/engines/alpha/voices/clip.wav"), "");
+    let opts = ServeOptions { root: Some(root), ..f.opts.clone() };
+    let a = router(AppState::new(&opts));
+    let v = get(&a, "/api/voices").await;
+    let engines = v["engines"].as_array().unwrap();
+    assert_eq!(engines.len(), 1, "{v}");
+    assert_eq!(engines[0]["engine"], "alpha");
+    assert_eq!(engines[0]["defaultVoice"], "amy");
+    assert_eq!(engines[0]["backends"], json!(["rocm", "cpu"]));
+    assert_eq!(engines[0]["voices"], json!(["amy", "bob", "clip"]));
+    assert!(v.get("default").is_some());
+}
+
+#[tokio::test]
 async fn origin_check_on_writes() {
     let f = fixture();
     let a = &f.app;

@@ -15,9 +15,23 @@ The whole flow runs from the GUI through the App API v2 (docs/CONTRACT.md sectio
 build, revise and publish run as queued jobs with live progress. Checked in headless Chrome against
 the real server, with fake `claude`/TTS commands standing in for the jobs.
 
+## Voice (2026-12-10)
+- `xp tts bakeoff`: same lines through every engine and voice, with a listening page (blind test,
+  ratings, load time and speed). `xp voice` sets a package's voice or the default for new
+  explainers; Studio has a Voice picker (`GET /api/voices`).
+- Pronunciation: per-engine lexicon entries, `xp tts lint [--fix]`, `xp tts fix`, `xp tts say`;
+  `xp validate` warns about acronyms, units, versions, symbols and paths no entry covers.
+- Chatterbox's `pyproject.toml` installed PyPI's CUDA torch for every extra (the
+  `override-dependencies` dropped the per-extra wheel index). Replaced with `dependency-metadata`;
+  checked that uv now asks the PyTorch index, but download.pytorch.org is blocked here, so the
+  ROCm install is still unverified.
+- Tested here: Kokoro bake-off on CPU, the tone engine, the Studio picker in headless Chrome. Not
+  tested: Qwen3 and Chatterbox (Hugging Face and the PyTorch index are blocked here, no GPU).
+  Guide: `tts/BAKEOFF.md`.
+
 ## Not tested yet
 - A real `/explainer` generation or revise job started from the GUI (needs Claude Code logged in on your machine).
-- Qwen3-TTS and Chatterbox engines: code and uv extras written, only syntax-checked (PyTorch wheel index was blocked here, no GPU). Needs the Phase 0 bake-off on the target machine.
+- Qwen3-TTS and Chatterbox engines: code and uv extras written, only syntax-checked (PyTorch wheel index was blocked here, no GPU). Needs the Phase 0 bake-off on the target machine: `xp tts bakeoff --open` (see `tts/BAKEOFF.md`).
 - ROCm / CUDA / Vulkan backend detection on real hardware (this container is CPU only).
 - `/explainer` skill and agent team in a live Claude Code run.
 - `xp gui` opening a real window (no display here); fullscreen.

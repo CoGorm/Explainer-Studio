@@ -300,8 +300,11 @@ pub(crate) async fn put_manifest(
         text.push('\n');
         write_atomic(&dir.join(MANIFEST_FILE), text.as_bytes()).map_err(ApiError::internal)?;
         let pkg = Package::load(&dir).map_err(ApiError::internal)?;
+        // A build with another voice (e.g. a draft) also counts as stale: the chosen voice is
+        // not what plays.
         let stale = !pkg.manifest.is_legacy()
-            && !pkg.timeline_fresh(store.shared_lexicon().as_deref()).unwrap_or(false);
+            && (!pkg.timeline_fresh(store.shared_lexicon().as_deref()).unwrap_or(false)
+                || pkg.built_voice().is_some_and(|v| v != pkg.manifest.voice));
         store.library_changed(vec![slug]);
         Ok(Json(json!({ "ok": true, "stale": stale })).into_response())
     })
@@ -344,6 +347,43 @@ pub(crate) async fn scene_file(
         r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
         r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
         Ok(r)
+    })
+    .await
+}
+
+// ---------- voices ----------
+
+/// `GET /api/voices`: engines with their voices (from engine.toml, no sidecar started) and
+/// the user's default voice for new explainers.
+pub(crate) async fn voices(State(s): State<AppState>) -> Response {
+    let store = s.store();
+    blocking(move || {
+        let locs = xp_core::Locations {
+            library: store.library.clone(),
+            workspace: store.workspace.clone().unwrap_or_default(),
+            root: store.root.clone(),
+        };
+        let mut engines = Vec::new();
+        for name in xp_tts::engines(&locs) {
+            if xp_tts::engine::is_builtin(&name) {
+                continue;
+            }
+            if let Ok(e) = xp_tts::engine::load_engine(&locs, &name) {
+                engines.push(json!({
+                    "engine": name,
+                    "defaultVoice": e.config.default_voice,
+                    "backends": e.config.backends,
+                    "voices": e.known_voices(),
+                }));
+            }
+        }
+        let default = xp_tts::backend::configured_voice().map(|mut v| {
+            if v.voice.is_empty() {
+                v.voice = xp_tts::engine::default_voice_for(&locs, &v.engine).unwrap_or_default();
+            }
+            v
+        });
+        Ok(Json(json!({ "engines": engines, "default": default })).into_response())
     })
     .await
 }

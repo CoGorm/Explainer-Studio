@@ -4,6 +4,9 @@ protocol = 1
 default_voice = "Ryan"
 sample_rate = 24000
 backends = ["rocm", "cuda", "vulkan", "cpu"]   # preference order
+# Native English CustomVoice speakers; `xp tts voices qwen3 --probe` asks the model for all.
+voices = ["Ryan", "Aiden"]
+bakeoff = ["Ryan", "Aiden"]
 
 [backend.rocm]
 runtime = "torch"

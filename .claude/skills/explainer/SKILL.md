@@ -131,10 +131,12 @@ template chapter with your chapters; for every cue set `id`
 (`<chapter>-<n>`), `text`, `say` when TTS needs help, `visual` (a concrete
 note for the animator: what is on stage, what moves, what is highlighted),
 and `gapAfter`/`minDur` only where a beat is needed. Add `quiz` (3 to 6
-questions that test the chapter goals) and `sources` from the summary. Add
-`lexicon.json` for acronyms if needed.
+questions that test the chapter goals) and `sources` from the summary. Keep
+the `voice` that `xp new` wrote (the user's default) unless the user asked for
+a voice. Add `lexicon.json` for acronyms if needed.
 
 ```bash
+xp tts lint <slug> --fix --json   # adds lexicon entries for acronyms, units, symbols; review them
 xp validate <slug> --json
 ```
 

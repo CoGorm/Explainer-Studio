@@ -106,7 +106,8 @@ Override with `xp build <slug> --backend cpu` or `tts.backend` in
   `--draft` engine and the fallback when nothing else is installed.
 - **Qwen3-TTS 1.7B**: the planned primary voice (ROCm/CUDA via PyTorch,
   Vulkan/CPU via a GGML port), **pending a listening bake-off** against
-  Chatterbox Turbo.
+  Chatterbox Turbo (`xp tts bakeoff`, see below).
+- **Chatterbox Turbo**: clones a narrator from a short reference clip.
 - `none` (no audio, durations estimated at 15 characters per second) and
   `tone` (test tones) are built in and need no sidecar.
 
@@ -118,7 +119,19 @@ xp build my-topic --engine none      # no audio; the player runs on its own cloc
 
 Clips are cached by engine, voice, pace and text, so editing one cue
 re-renders one clip. Pronunciations go in `lexicon.json`
-(`{"MCP": "M C P"}`) or a cue's `say` field.
+(`{"MCP": "M C P"}`, optionally per engine) or a cue's `say` field.
+
+**Choosing a voice.** Compare engines and voices by ear, then set the winner per
+explainer or as your default. Full guide: [`tts/BAKEOFF.md`](tts/BAKEOFF.md).
+
+```bash
+xp tts bakeoff --open                              # same lines, every engine and voice, blind-test page
+xp voice my-topic --engine qwen3 --voice Ryan      # this explainer (or Studio's Voice picker)
+xp voice --default --engine qwen3 --voice Ryan     # new explainers
+xp tts lint my-topic --fix                         # find and fix words the voice may misread
+xp tts say "Runs on ROCm and CUDA." --play         # listen to one line
+xp tts fix my-topic SYN "sin" --engine kokoro      # one word, optionally for one engine
+```
 
 ## The package format (in brief)
 

@@ -56,8 +56,48 @@ pub fn detect() -> Vec<String> {
     out
 }
 
+/// `$XP_CONFIG_DIR/config.toml`, else `~/.config/explainers/config.toml`.
 pub fn config_path() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("XP_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d).join("config.toml"));
+    }
     dirs::config_dir().map(|d| d.join("explainers").join("config.toml"))
+}
+
+/// The user's default narration voice for new explainers: `[tts] engine`, `voice`, `pace`
+/// in the config file. `None` when no engine is set.
+pub fn configured_voice() -> Option<xp_core::Voice> {
+    let text = std::fs::read_to_string(config_path()?).ok()?;
+    parse_config_voice(&text)
+}
+
+pub fn parse_config_voice(text: &str) -> Option<xp_core::Voice> {
+    let v: toml::Value = toml::from_str(text).ok()?;
+    let tts = v.get("tts")?;
+    let engine = tts.get("engine")?.as_str()?.to_string();
+    let mut voice = xp_core::Voice { engine, ..Default::default() };
+    voice.voice = tts.get("voice").and_then(|x| x.as_str()).map(str::to_string).unwrap_or_default();
+    if let Some(p) = tts.get("pace").and_then(|x| x.as_float().or_else(|| x.as_integer().map(|i| i as f64))) {
+        voice.pace = p;
+    }
+    Some(voice)
+}
+
+/// Store the default voice in the config file's `[tts]` table, keeping other settings.
+/// (Comments in the file are not kept.)
+pub fn set_configured_voice(voice: &xp_core::Voice) -> anyhow::Result<PathBuf> {
+    let path = config_path().ok_or_else(|| anyhow::anyhow!("no config directory on this system"))?;
+    let mut root: toml::Table = match std::fs::read_to_string(&path) {
+        Ok(t) => toml::from_str(&t).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?,
+        Err(_) => toml::Table::new(),
+    };
+    let tts = root.entry("tts").or_insert_with(|| toml::Value::Table(Default::default()));
+    let tts = tts.as_table_mut().ok_or_else(|| anyhow::anyhow!("[tts] in {} is not a table", path.display()))?;
+    tts.insert("engine".into(), voice.engine.clone().into());
+    tts.insert("voice".into(), voice.voice.clone().into());
+    tts.insert("pace".into(), voice.pace.into());
+    crate::util::write_atomic(&path, toml::to_string_pretty(&root)?.as_bytes())?;
+    Ok(path)
 }
 
 /// `[tts] backend = "..."` from `~/.config/explainers/config.toml`, if set.
@@ -162,5 +202,12 @@ mod tests {
     #[test]
     fn detect_ends_with_cpu() {
         assert_eq!(detect().last().map(String::as_str), Some("cpu"));
+    }
+
+    #[test]
+    fn config_voice() {
+        assert_eq!(parse_config_voice("[tts]\nbackend = \"rocm\"\n"), None);
+        let v = parse_config_voice("[tts]\nengine = \"qwen3\"\nvoice = \"Ryan\"\npace = 1\n").unwrap();
+        assert_eq!((v.engine.as_str(), v.voice.as_str(), v.pace), ("qwen3", "Ryan", 1.0));
     }
 }

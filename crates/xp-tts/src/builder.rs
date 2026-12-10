@@ -96,7 +96,6 @@ pub fn build(
         bail!("'{}' is a legacy package: it has no narration to build", m.slug);
     }
     let shared_lex = locs.shared_lexicon();
-    let lex = pkg.lexicon(shared_lex.as_deref())?;
     let voice = engine::resolve_voice(
         &m.voice,
         opts.draft,
@@ -104,6 +103,7 @@ pub fn build(
         opts.voice.as_deref(),
         |e| engine::default_voice_for(locs, e),
     )?;
+    let lex = pkg.lexicon_for(shared_lex.as_deref(), &voice.engine)?;
     let eng: Option<EngineDir> =
         if engine::is_builtin(&voice.engine) { None } else { Some(engine::load_engine(locs, &voice.engine)?) };
     let backend = match (&eng, voice.engine.as_str()) {

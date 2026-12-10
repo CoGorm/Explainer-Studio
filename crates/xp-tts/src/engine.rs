@@ -29,6 +29,12 @@ pub struct EngineConfig {
     pub sample_rate: Option<u32>,
     /// Supported backends in order of preference.
     pub backends: Vec<String>,
+    /// Voice ids worth offering in pickers (optional; the sidecar's `voices` op is the full list).
+    #[serde(default)]
+    pub voices: Vec<String>,
+    /// Voices `xp tts bakeoff` tries by default (optional; else just `default_voice`).
+    #[serde(default)]
+    pub bakeoff: Vec<String>,
     #[serde(default)]
     pub backend: BTreeMap<String, BackendConfig>,
 }
@@ -122,6 +128,39 @@ pub fn load_engine(locs: &Locations, name: &str) -> Result<EngineDir> {
     }
     let config = EngineConfig::load(&toml_path)?;
     Ok(EngineDir { dir, config })
+}
+
+impl EngineDir {
+    /// Voices to offer: the default, `voices` from engine.toml, and reference clips in
+    /// `voices/*.wav` (engines that clone from a clip, such as chatterbox).
+    pub fn known_voices(&self) -> Vec<String> {
+        let mut out = vec![self.config.default_voice.clone()];
+        out.extend(self.config.voices.iter().cloned());
+        if let Ok(rd) = std::fs::read_dir(self.dir.join("voices")) {
+            let mut clips: Vec<String> = rd
+                .flatten()
+                .filter_map(|e| {
+                    let p = e.path();
+                    if p.extension()? != "wav" { return None; }
+                    Some(p.file_stem()?.to_string_lossy().into_owned())
+                })
+                .collect();
+            clips.sort();
+            out.extend(clips);
+        }
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|v| seen.insert(v.clone()));
+        out
+    }
+
+    /// Voices `xp tts bakeoff` tries by default.
+    pub fn bakeoff_voices(&self) -> Vec<String> {
+        if self.config.bakeoff.is_empty() {
+            vec![self.config.default_voice.clone()]
+        } else {
+            self.config.bakeoff.clone()
+        }
+    }
 }
 
 /// Pick the engine and voice for a build.

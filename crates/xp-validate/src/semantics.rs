@@ -1,9 +1,9 @@
 //! Layer 2: semantics (ids, structure, files, lexicon, build freshness).
 
 use crate::{Issue, Sink, ValidateOptions};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use xp_core::{is_valid_id, Lexicon, Manifest, Package, FORMAT_V1, LEXICON_FILE, MANIFEST_FILE};
+use xp_core::{is_valid_id, pronounce, Lexicon, Manifest, Package, FORMAT_V1, LEXICON_FILE, MANIFEST_FILE};
 
 /// Captions longer than this are hard to read in one go.
 const MAX_CAPTION: usize = 160;
@@ -226,29 +226,25 @@ fn check_chapter(dir: &Path, ch: &xp_core::Chapter, sink: &mut Sink) {
 
 fn check_lexicon(dir: &Path, m: &Manifest, opts: &ValidateOptions, sink: &mut Sink) {
     let own_path = dir.join(LEXICON_FILE);
-    let own: BTreeMap<String, String> = if own_path.is_file() {
-        match std::fs::read_to_string(&own_path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
-        {
-            Ok(map) => map,
-            Err(e) => {
-                sink.error(
-                    Issue::new(2, "lexicon", format!("{LEXICON_FILE}: {e}"))
-                        .file(LEXICON_FILE)
-                        .hint("lexicon.json is an object of strings, e.g. {\"MCP\": \"M C P\"}."),
-                );
-                return;
-            }
+    let own = match xp_core::lexicon::read_file(&own_path) {
+        Ok(map) => map,
+        Err(e) => {
+            sink.error(
+                Issue::new(2, "lexicon", format!("{e}"))
+                    .file(LEXICON_FILE)
+                    .hint(
+                        "lexicon.json maps words to spoken text, e.g. {\"MCP\": \"M C P\"}, or per engine: \
+                         {\"Qwen\": {\"default\": \"chwen\", \"qwen3\": \"Qwen\"}}.",
+                    ),
+            );
+            return;
         }
-    } else {
-        BTreeMap::new()
     };
     let shared = match &opts.shared_lexicon {
-        Some(p) => Lexicon::load(&[p.as_path()]).unwrap_or_default(),
-        None => Lexicon::default(),
+        Some(p) => xp_core::lexicon::read_file(p).unwrap_or_default(),
+        None => Default::default(),
     };
-    let keys: Vec<&str> = own.keys().map(String::as_str).chain(shared.keys()).collect();
+    let lex = Lexicon::from_files(&[shared, own.clone()], Some(&m.voice.engine));
 
     // Unused entries are a package-wide concern; skip them when checking one chapter.
     if opts.chapter.is_none() {
@@ -265,29 +261,31 @@ fn check_lexicon(dir: &Path, m: &Manifest, opts: &ValidateOptions, sink: &mut Si
 
     let mut reported = HashSet::new();
     for (ch, cue) in m.cues().filter(|(ch, _)| selected(opts, &ch.id)) {
-        for word in caps_words(cue.speech_text()) {
-            let covered = keys.iter().any(|k| *k == word || Lexicon::contains_word(k, word));
-            if !covered && reported.insert(word.to_string()) {
-                sink.warn(
-                    Issue::new(2, "pronunciation", format!("\"{word}\" in cue \"{}\" may be read as a word", cue.id))
-                        .chapter(ch.id.clone())
-                        .cue(cue.id.clone())
-                        .file(MANIFEST_FILE)
-                        .hint(format!(
-                            "Add \"{word}\" to lexicon.json (e.g. spelled out with spaces) or set the cue's \"say\"."
-                        )),
-                );
+        for hit in pronounce::scan(cue.speech_text(), &lex) {
+            if !hit.kind.is_warning() || !reported.insert(hit.word.clone()) {
+                continue;
             }
+            let word = &hit.word;
+            let fix = match &hit.suggestion {
+                Some(s) => format!("Add \"{word}\": \"{s}\" to lexicon.json"),
+                None => format!("Add \"{word}\" to lexicon.json"),
+            };
+            sink.warn(
+                Issue::new(
+                    2,
+                    "pronunciation",
+                    format!("\"{word}\" in cue \"{}\" may be misread ({})", cue.id, hit.kind.label()),
+                )
+                .chapter(ch.id.clone())
+                .cue(cue.id.clone())
+                .file(MANIFEST_FILE)
+                .hint(format!(
+                    "{fix}, or set the cue's \"say\". `xp tts lint --fix` adds every suggestion; \
+                     `xp tts say \"...\"` lets you listen first."
+                )),
+            );
         }
     }
-}
-
-/// Words (alphanumeric runs) whose letters are all ASCII uppercase, with at least two letters.
-fn caps_words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| {
-        let letters = w.chars().filter(|c| c.is_alphabetic()).count();
-        letters >= 2 && w.chars().all(|c| !c.is_alphabetic() || c.is_ascii_uppercase())
-    })
 }
 
 fn check_build(dir: &Path, m: &Manifest, opts: &ValidateOptions, sink: &mut Sink) {

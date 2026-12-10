@@ -133,6 +133,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/p/{slug}/manifest", put(api::put_manifest))
         .route("/api/p/{slug}/validate", get(api::validate))
         .route("/api/p/{slug}/scene/{file}", get(api::scene_file))
+        .route("/api/voices", get(api::voices))
         .route("/api/settings", get(api::get_settings).put(api::put_settings))
         .route("/api/jobs", get(api::list_jobs).post(api::create_job))
         .route("/api/jobs/{id}", get(api::get_job))
